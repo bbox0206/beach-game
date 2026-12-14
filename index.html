@@ -131,6 +131,7 @@ const D2R = Math.PI / 180;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.floor(rnd(a, b));
 const pick = arr => arr[ri(0, arr.length)];
+const sc = (o, x, y, z) => { o.scale.set(x, y, z); return o; };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const STAND_H = 1.6, KNEEL_H = .75, STAND_PITCH = 55, WALK = 3, TURN = 95, PICK_RANGE = 3.5, GATHER_R = 5, MAX_DRAG = 6;
 
@@ -212,6 +213,38 @@ const barkTex = canvasTex('bark', 64, 256, (g, w, h) => {
   g.fillStyle = '#cbbda6'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 90; i++) { { const v = ri(110, 160); g.strokeStyle = `rgba(${v},${v - 8},${v - 20},${rnd(.25, .6)})`; } g.lineWidth = rnd(.5, 2); const x = Math.random() * w; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rnd(-6, 6), h / 3, x + rnd(-6, 6), h * 2 / 3, x + rnd(-4, 4), h); g.stroke(); }
 }, [1, 2]);
+// 保麗龍：發泡顆粒貼圖（顏色＋凹凸）、崎嶇斷面、圓角方塊
+const foamBeads = canvasTex('foamBeads', 512, 512, (g, w, h) => {
+  g.fillStyle = '#d9d5ca'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2600; i++) { const x = Math.random() * w, y = Math.random() * h, r = rnd(5, 9), v = ri(232, 252);
+    const gr = g.createRadialGradient(x - r * .3, y - r * .3, r * .1, x, y, r); gr.addColorStop(0, `rgb(${v},${v},${v - 4})`); gr.addColorStop(.85, `rgb(${v - 18},${v - 20},${v - 26})`); gr.addColorStop(1, 'rgba(150,145,130,.9)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  for (let i = 0; i < 18; i++) { const x = Math.random() * w, y = Math.random() * h, r = rnd(20, 90), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${ri(150, 190)},${ri(130, 160)},${ri(80, 110)},${rnd(.12, .3)})`); gr.addColorStop(1, 'rgba(160,140,90,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${ri(40, 90)},${ri(35, 80)},${ri(30, 60)},${rnd(.3, .7)})`; g.fillRect(Math.random() * w, Math.random() * h, rnd(1, 3), rnd(1, 3)); }
+}, [2, 2]);
+const foamMat = (tint = 0xffffff, vc = false) => mat('foamM' + tint + vc, { color: tint, map: foamBeads, bumpMap: foamBeads, bumpScale: .012, roughness: .95, vertexColors: vc });
+const beadGeo = new THREE.SphereGeometry(.0045, 6, 4);
+function noise3(x, y, z) { const h = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz, u = t => t * t * (3 - 2 * t), L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(h(ix, iy, iz), h(ix + 1, iy, iz), u(fx)), L(h(ix, iy + 1, iz), h(ix + 1, iy + 1, iz), u(fx)), u(fy)), L(L(h(ix, iy, iz + 1), h(ix + 1, iy, iz + 1), u(fx)), L(h(ix, iy + 1, iz + 1), h(ix + 1, iy + 1, iz + 1), u(fx)), u(fy)), u(fz)); }
+function crumble(geo, amt, axes) { // 用雜訊把表面往內咬，做出崩落的斷面（先把重疊頂點對齊，邊緣才不會裂開）
+  const p = geo.attributes.position, seed = rnd(0, 100), off = new Map();
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), key = `${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
+    if (!off.has(key)) { const n = noise3(x * 18 + seed, y * 18, z * 18) * .7 + noise3(x * 45, y * 45 + seed, z * 45) * .3; off.set(key, (n - .35) * amt * 2); }
+    const d = off.get(key), len = Math.hypot(x, axes === 'xz' ? 0 : y, axes === 'xy' ? 0 : z) || 1;
+    p.setXYZ(i, x - x / len * d, axes === 'xz' ? y : y - y / len * d, axes === 'xy' ? z : z - z / len * d); }
+  geo.computeVertexNormals(); return geo; }
+function roundBox(w, h, d, r) { const geo = new THREE.BoxGeometry(w, h, d, 14, 8, 10), p = geo.attributes.position, hw = w / 2 - r, hh = h / 2 - r, hd = d / 2 - r, v = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); c.set(THREE.MathUtils.clamp(v.x, -hw, hw), THREE.MathUtils.clamp(v.y, -hh, hh), THREE.MathUtils.clamp(v.z, -hd, hd)); v.sub(c).normalize().multiplyScalar(r).add(c); p.setXYZ(i, v.x, v.y, v.z); }
+  geo.computeVertexNormals(); return geo; }
+// 神像、玩具用的「海水磨損」貼圖：髒汙、鹽漬、細刮痕
+const wornTex = canvasTex('worn', 256, 256, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) { const x = Math.random() * w, y = Math.random() * h, r = rnd(8, 40), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${ri(90, 130)},${ri(80, 110)},${ri(60, 80)},${rnd(.12, .35)})`); gr.addColorStop(1, 'rgba(100,90,70,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(80,70,55,${rnd(.15, .35)})`; g.lineWidth = rnd(.5, 1.2); const x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd(-14, 14), y + rnd(-14, 14)); g.stroke(); }
+  for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(${ri(60, 120)},${ri(55, 100)},${ri(40, 80)},${rnd(.15, .45)})`; g.fillRect(Math.random() * w, Math.random() * h, rnd(1, 2), rnd(1, 2)); }
+});
+function fuTex() { return canvasTex('fu', 64, 64, (g, w, h) => { g.fillStyle = '#d9c79a'; g.fillRect(0, 0, w, h); g.fillStyle = '#7a1a14'; g.font = "900 46px 'Noto Serif TC','Songti TC',serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('佛', w / 2, h / 2 + 2); }); }
 const beadTex = canvasTex('bead', 128, 128, (g, w, h) => {
   g.fillStyle = '#f2efe6'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 260; i++) { g.strokeStyle = `rgba(150,145,130,${rnd(.15, .4)})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, rnd(2, 5), 0, 7); g.stroke(); }
@@ -349,6 +382,7 @@ const T = {
   deadbird: { n: '鳥的屍體', k: 'report' },
   tuna: { n: '大鮪魚', k: 'tuna' },
   deity: { n: '神像', k: 'shrine', t: '發現神像', d: '神像不要撿走。通常會把祂重新安放在陰涼的地方。' },
+  robot: { n: '玩具機器人', k: 'collect', d: '一隻褪色生鏽的復古鐵皮玩具機器人，被浪沖上岸，看起來很有故事。' },
   dragon: { n: '海龍王像', k: 'shrine', t: '海龍王現身！', d: '一尊小小的海龍王像。和神像一樣不撿走，幫祂移到陰涼的地方。' },
   sparrow: { n: '麻雀', k: 'bird', t: '一隻麻雀', d: '活的鳥不用撿！保持距離、不要驚嚇牠。如果受傷飛不動，記下位置，通報野生動物救援單位。' },
   gull: { n: '海鳥', k: 'bird', t: '海鳥在覓食', d: '繞過去就好，不要追趕。看到鳥被漁網或繩子纏住，不要自己硬拉，馬上通報。' },
@@ -384,9 +418,18 @@ const BUILD = {
   },
   cap() { const g = new THREE.Group(); g.add(M(new THREE.CylinderGeometry(.016, .016, .013, 16), glossy(pick([0xe63946, 0x2a9d8f, 0xf4a261, 0xffffff, 0x1d3557, 0x8338ec])))); if (Math.random() < .5) g.rotation.x = Math.PI; return g; },
   foam() {
-    const g = new THREE.Group(), s = rnd(.12, .4);
-    g.add(M(jitter(new THREE.BoxGeometry(s, s * rnd(.25, .5), s * rnd(.5, .9), 3, 2, 3), s * .12), mat('foam', { map: beadTex, roughness: 1 })));
-    g.rotation.set(rnd(-.3, .3), rnd(0, 6.3), rnd(-.3, .3)); return g;
+    // 保麗龍碎塊：粒狀發泡顆粒、泛黃髒汙、斷面崎嶇；三種形狀（碎塊、魚箱碎片、扁片）＋旁邊散落的小顆粒
+    const g = new THREE.Group(), m = foamMat(), kind = pick(['chunk', 'chunk', 'box', 'slab']);
+    if (kind === 'box') { // 魚箱碎片：L 形牆＋底，有凹槽
+      const L = rnd(.2, .36), H = rnd(.12, .2), th = .028;
+      g.add(M(crumble(new THREE.BoxGeometry(L, th, rnd(.12, .22), 10, 2, 6), .009, 'xz'), m, 0, th / 2));
+      g.add(M(crumble(new THREE.BoxGeometry(L, H, th, 10, 6, 2), .009, 'xy'), m, 0, H / 2, -.06));
+      for (let i = 0; i < 3; i++) g.add(M(new THREE.BoxGeometry(L * .9, .006, .004), foamMat(0xd8d2c2), 0, .03 + i * H * .28, -.075));
+    } else if (kind === 'slab') { const s = rnd(.15, .3); g.add(M(crumble(new THREE.BoxGeometry(s, rnd(.02, .035), s * rnd(.5, .8), 8, 2, 6), .012, 'all'), m)); }
+    else { const s = rnd(.1, .26); g.add(M(crumble(new THREE.BoxGeometry(s, s * rnd(.5, .8), s * rnd(.6, .9), 8, 6, 8), s * .12, 'all'), m)); }
+    const bead = new THREE.InstancedMesh(beadGeo, foamMat(0xf4f2ea), 14), o = new THREE.Object3D();
+    for (let i = 0; i < 14; i++) { o.position.set(rnd(-.25, .25), .004, rnd(-.25, .25)); o.scale.setScalar(rnd(.6, 1.4)); o.updateMatrix(); bead.setMatrixAt(i, o.matrix); }
+    g.add(bead); g.rotation.set(rnd(-.15, .15), rnd(0, 6.3), rnd(-.15, .15)); return g;
   },
   sbag() {
     const g = new THREE.Group(), c = pick([0xf5f5f5, 0x5fa8d3, 0xe9c46a, 0xe76f51, 0x222222]);
@@ -456,7 +499,25 @@ const BUILD = {
     }
     return g;
   },
-  block() { const g = new THREE.Group(); g.add(M(jitter(new THREE.BoxGeometry(rnd(.6, 1), .4, rnd(.4, .65), 4, 3, 4), .03), mat('foam', { map: beadTex, roughness: 1 }))); g.rotation.set(rnd(-.15, .15), rnd(0, 6.3), rnd(-.15, .15)); return g; },
+  block() {
+    // 大塊保麗龍：養殖浮具（圓角大方塊、下半部藻類污漬、繞一圈繩子）或破掉的大魚箱
+    const g = new THREE.Group();
+    if (Math.random() < .6) {
+      const geo = crumble(roundBox(rnd(.75, 1), .42, rnd(.45, .6), .06), .018, 'all');
+      const p = geo.attributes.position, cols = [], cTop = new THREE.Color(0xefe9da), cBot = new THREE.Color(0x8d8a62), cDirt = new THREE.Color(0x6b5f4a);
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = THREE.MathUtils.clamp((.05 - y) / .25, 0, 1), c = cTop.clone().lerp(cBot, k * .8); if (noise3(p.getX(i) * 6, y * 6, p.getZ(i) * 6) > .72) c.lerp(cDirt, .5); cols.push(c.r, c.g, c.b); }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      g.add(new THREE.Mesh(geo, foamMat(0xffffff, true)));
+      const rope = new THREE.Mesh(new THREE.TorusGeometry(1, .012, 6, 40), mat('floatRope', { color: 0x2b6a8a, roughness: .9 })); rope.scale.set(.47, .26, 1); rope.rotation.y = Math.PI / 2; rope.position.x = rnd(-.2, .2); g.add(rope);
+    } else {
+      const m = foamMat(0xece6d6), W = rnd(.6, .8), D = .4, H = .28, th = .035;
+      g.add(M(crumble(new THREE.BoxGeometry(W, th, D, 12, 2, 8), .01, 'xz'), m, 0, th / 2));
+      [[0, H / 2, -D / 2, W, H, th], [0, H / 2, D / 2, W * rnd(.5, 1), H * rnd(.5, 1), th], [-W / 2, H / 2, 0, th, H, D], [W / 2, H / 2 * .7, 0, th, H * .7, D * rnd(.5, 1)]].forEach(([x, y, z, a, b, c]) =>
+        g.add(M(crumble(new THREE.BoxGeometry(a, b, c, Math.max(2, a * 20 | 0), 6, Math.max(2, c * 20 | 0)), .012, 'all'), m, x, y, z)));
+      g.add(M(new THREE.BoxGeometry(W * .5, .1, .004), mat('boxLabel', { color: 0x2a4f8a, roughness: .6, map: wornTex }), 0, H * .55, -D / 2 - .019));
+    }
+    g.rotation.set(rnd(-.12, .12), rnd(0, 6.3), rnd(-.12, .12)); return g;
+  },
   crate() {
     const g = new THREE.Group(), c = pick([0x2a9d8f, 0xe9c46a, 0x1d3557, 0xe63946]);
     g.add(M(new THREE.BoxGeometry(.55, .3, .4), mat('cr' + c, { color: c, map: crateTex, alphaTest: .5, side: THREE.DoubleSide, roughness: .7 })));
@@ -527,10 +588,10 @@ const BUILD = {
     // 擱淺海龜：背甲（盾片紋）、腹甲、鳥喙狀的頭、四隻鰭肢；活的會纏著漁網、慢慢動
     const g = new THREE.Group(), alive = Math.random() < .6, body = new THREE.Group(); g.add(body);
     const shell = M(new THREE.SphereGeometry(.42, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), mat('shell', { map: hexTex, color: 0x9a8a62, roughness: .55 })); shell.scale.set(.85, .36, 1); shell.position.y = .07; body.add(shell);
-    body.add(M(new THREE.CylinderGeometry(.36, .34, .07, 24), mat('plastron', { color: 0xd9c89a, roughness: .8 }), 0, .045)).scale.set(.85, 1, 1);
+    body.add(sc(M(new THREE.CylinderGeometry(.36, .34, .07, 24), mat('plastron', { color: 0xd9c89a, roughness: .8 }), 0, .045), .85, 1, 1));
     const skin = mat(alive ? 'tSkin' : 'tSkinDead', { color: alive ? 0x6f6a4a : 0x5a574a, roughness: .7 });
     const head = new THREE.Group(); head.position.set(0, .08, -.42); body.add(head);
-    head.add(M(new THREE.SphereGeometry(.085, 14, 10), skin, 0, .01, -.06)).scale.set(.9, .8, 1.25);
+    head.add(sc(M(new THREE.SphereGeometry(.085, 14, 10), skin, 0, .01, -.06), .9, .8, 1.25));
     head.add(M(new THREE.ConeGeometry(.04, .06, 8), col(0x3a3626), 0, -.01, -.17, -Math.PI / 2, 0, 0));
     [1, -1].forEach(sd => head.add(M(new THREE.SphereGeometry(.013, 8, 6), col(alive ? 0x111111 : 0x777766), sd * .06, .03, -.12)));
     const flip = (x, z, len, wid, ang) => { const pv = new THREE.Group(); pv.position.set(x, .07, z); body.add(pv); const f = M(new THREE.SphereGeometry(.1, 10, 6), skin, Math.sign(x) * len * .5, 0, 0); f.scale.set(len * 5, .15, wid * 5); pv.add(f); pv.rotation.y = ang; return pv; };
@@ -545,13 +606,13 @@ const BUILD = {
   deadbird() {
     // 側躺的海鳥屍體（灰背白腹），翅膀半張
     const g = new THREE.Group(), white = mat('dbWhite', { color: 0xe9e9e4, roughness: .9 }), grey = mat('dbGrey', { color: 0x8d949a, roughness: .9 });
-    g.add(M(new THREE.SphereGeometry(.1, 14, 10), white, 0, .07, 0)).scale.set(1, .75, 1.7);
+    g.add(sc(M(new THREE.SphereGeometry(.1, 14, 10), white, 0, .07, 0), 1, .75, 1.7));
     g.add(M(new THREE.SphereGeometry(.055, 12, 8), white, 0, .09, -.19));
     g.add(M(new THREE.ConeGeometry(.014, .07, 6), col(0xd9a520), 0, .085, -.27, -Math.PI / 2 - .2, 0, 0));
     g.add(M(new THREE.SphereGeometry(.008, 6, 4), col(0x333333), .045, .1, -.21));
     const wing = new THREE.Shape(); wing.moveTo(0, 0); wing.quadraticCurveTo(.15, .05, .38, -.02); wing.lineTo(.36, -.06); wing.quadraticCurveTo(.15, -.08, 0, -.1);
     const w1 = M(new THREE.ShapeGeometry(wing), mat('dbWing', { color: 0x7d858c, roughness: .9, side: THREE.DoubleSide }), .06, .1, -.02, -Math.PI / 2 + .15, 0, .1); g.add(w1);
-    g.add(M(new THREE.ShapeGeometry(wing), mat('dbWing', { color: 0x7d858c }), -.04, .14, .02, -1.0, .5, 2.4)).scale.set(.7, .7, .7);
+    g.add(sc(M(new THREE.ShapeGeometry(wing), mat('dbWing', { color: 0x7d858c }), -.04, .14, .02, -1.0, .5, 2.4), .7, .7, .7));
     g.add(M(new THREE.BoxGeometry(.08, .015, .08), grey, 0, .08, .17));
     [1, -1].forEach(sd => g.add(M(new THREE.CylinderGeometry(.006, .006, .09, 5), col(0xc98a5a), sd * .03, .03, .1, 1.2, 0, 0)));
     g.rotation.order = 'YXZ'; g.rotation.set(0, rnd(0, 6.3), Math.PI / 2 - .2); return g;
@@ -571,10 +632,104 @@ const BUILD = {
     g.rotation.set(Math.PI / 2, rnd(0, 6.3), 0); return g;
   },
   deity() {
-    const g = new THREE.Group(), gold = mat('gold', { color: 0xd4a017, metalness: .7, roughness: .35 });
-    g.add(M(new THREE.BoxGeometry(.2, .06, .16), col(0x7b2d12), 0, .03)); g.add(M(lathe([[0, 0], [.08, 0], [.07, .14], [.05, .2], [0, .2]]), gold, 0, .06));
-    g.add(M(new THREE.SphereGeometry(.045, 12, 10), gold, 0, .3)); g.add(M(new THREE.CylinderGeometry(.03, .05, .05, 10), col(0x1d1d1d), 0, .35));
-    g.rotation.y = rnd(0, 6.3); return g;
+    // 神像：土地公、觀音、濟公、佛祖（彩繪陶瓷／金身，帶海水磨損的痕跡）
+    const kind = pick(['tudi', 'guanyin', 'jigong', 'buddha']), g = new THREE.Group();
+    const gz = (c, extra = {}) => mat('gz' + c + (extra.metalness ? 'm' : ''), Object.assign({ color: c, roughness: .42, map: wornTex }, extra));
+    const gold = gz(0xc9a227, { metalness: .55, roughness: .38 }), skin = gz(0xf0d3b4), dark = col(0x1c1a18);
+    const face = (h, y, z, o = {}) => { // 臉：眼睛（睜開或瞇眼）、眉毛、嘴巴
+      const r = o.r || .042; h.add(M(new THREE.SphereGeometry(r, 18, 14), o.skin || skin, 0, y, z));
+      [1, -1].forEach(sd => {
+        if (o.closed) h.add(M(new THREE.TorusGeometry(.009, .0022, 4, 10, Math.PI), dark, sd * r * .38, y + r * .08, z - r * .93, 0, 0, Math.PI));
+        else h.add(M(new THREE.SphereGeometry(.0055, 6, 5), dark, sd * r * .38, y + r * .1, z - r * .92));
+        if (o.brow) h.add(M(new THREE.BoxGeometry(r * .5, .005, .006), col(o.brow), sd * r * .4, y + r * .38, z - r * .9, 0, 0, sd * .25));
+      });
+      h.add(M(new THREE.TorusGeometry(o.grin ? .014 : .009, .0025, 4, 10, Math.PI), col(0x8a3b30), 0, y - r * .38, z - r * .93, 0, 0, Math.PI));
+    };
+    const lotus = (r, c1, c2) => { const l = new THREE.Group(); l.add(M(new THREE.CylinderGeometry(r * 1.05, r * .9, .03, 20), gz(0x3f7d4a), 0, .015));
+      for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + ring * .26, p = M(new THREE.SphereGeometry(.03, 10, 6), gz(ring ? c2 : c1), Math.cos(a) * r * (ring ? .72 : .95), .045 + ring * .015, Math.sin(a) * r * (ring ? .72 : .95));
+        p.scale.set(.6, 1.1, .45); p.lookAt(0, .3, 0); p.rotateX(-.9); l.add(p); } return l; };
+    let info;
+    if (kind === 'tudi') {
+      const robe = gz(0x9e2b25), yellow = gz(0xd9a03a);
+      g.add(M(new THREE.BoxGeometry(.2, .1, .15), gz(0x5a1f14), 0, .05)); // 椅子
+      g.add(M(new THREE.BoxGeometry(.17, .05, .14), robe, 0, .125, -.02)); // 腿
+      g.add(M(lathe([[.075, 0], [.08, .05], [.07, .11], [.05, .15], [0, .155]], 16), robe, 0, .14, .01));
+      g.add(M(new THREE.TorusGeometry(.072, .007, 6, 20), yellow, 0, .19, .01, Math.PI / 2, 0, 0)); // 腰帶
+      g.add(M(new THREE.BoxGeometry(.06, .07, .01), yellow, 0, .22, -.062)); // 胸前補子
+      face(g, .335, -.005, { brow: 0xf2f2ee, grin: true });
+      g.add(M(new THREE.ConeGeometry(.032, .1, 10), gz(0xf6f4ee), 0, .27, -.03, Math.PI + .15, 0, 0)); // 長白鬍子
+      [1, -1].forEach(sd => g.add(M(new THREE.TorusGeometry(.013, .004, 4, 8, Math.PI), gz(0xf6f4ee), sd * .012, .315, -.04, 0, 0, sd > 0 ? -.4 : Math.PI + .4)));
+      g.add(M(new THREE.CylinderGeometry(.046, .044, .045, 16), dark, 0, .38, 0)); g.add(M(new THREE.SphereGeometry(.046, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, .4, 0)); // 員外帽
+      g.add(M(new THREE.SphereGeometry(.01, 8, 6), yellow, 0, .385, -.045));
+      g.add(M(new THREE.CylinderGeometry(.007, .007, .36, 6), gz(0x6b4423), .09, .18, -.05)); g.add(M(new THREE.SphereGeometry(.018, 10, 8), gold, .09, .37, -.05)); // 龍頭拐杖
+      const ingot = M(lathe([[0, 0], [.03, .0], [.038, .015], [.02, .02], [.012, .035], [0, .036]], 14), gold, -.05, .15, -.07); ingot.scale.set(1.3, 1, .8); g.add(ingot); // 元寶
+      info = ['土地公像', '發現土地公像', '一手拄著龍頭拐杖、一手捧元寶的土地公（福德正神）。神像不要撿走，幫祂移到陰涼的地方安放。'];
+    } else if (kind === 'guanyin') {
+      const white = gz(0xf6f3ea);
+      g.add(lotus(.09, 0xf1c4cf, 0xf7e3e8));
+      g.add(M(lathe([[.07, 0], [.06, .06], [.045, .14], [.04, .2], [.034, .24], [0, .245]], 18), white, 0, .065));
+      g.add(M(new THREE.TorusGeometry(.038, .005, 6, 16), gold, 0, .27, 0, Math.PI / 2 - .2, 0, 0)); // 瓔珞
+      face(g, .335, -.005, { closed: true, r: .036 });
+      g.add(M(new THREE.SphereGeometry(.005, 6, 5), col(0xc1121f), 0, .353, -.04)); // 眉間紅點
+      const hood = M(new THREE.SphereGeometry(.046, 18, 12, 0, Math.PI * 2, 0, Math.PI * .62), white, 0, .338, .006); hood.scale.set(1, 1.15, 1.05); g.add(hood); // 頭巾
+      g.add(M(lathe([[.044, 0], [.05, -.05], [.058, -.1], [0, -.1]], 16, 0, Math.PI), white, 0, .33, .01, 0, Math.PI / 2, 0)); // 頭巾垂到肩上
+      g.add(M(new THREE.ConeGeometry(.02, .025, 5), gold, 0, .385, -.03)); // 頭冠
+      const vase = M(lathe([[0, 0], [.012, 0], [.016, .02], [.007, .04], [.005, .055], [.009, .06], [0, .06]], 12), white, -.035, .2, -.055); g.add(vase); // 淨瓶
+      g.add(M(new THREE.SphereGeometry(.012, 8, 6), skin, -.035, .2, -.045));
+      const willow = new THREE.CatmullRomCurve3([V(.03, .2, -.05), V(.04, .26, -.07), V(.035, .31, -.08), V(.05, .34, -.07)]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(willow, 12, .0025, 4), col(0x4f7a32))); // 楊柳枝
+      for (let i = 0; i < 7; i++) { const p = willow.getPoint(.3 + i * .1), lf = M(new THREE.SphereGeometry(.008, 6, 4), col(0x5f9a3a), p.x + rnd(-.006, .006), p.y, p.z); lf.scale.set(.4, 1.3, .4); lf.rotation.z = rnd(-1, 1); g.add(lf); }
+      g.add(M(new THREE.SphereGeometry(.012, 8, 6), skin, .03, .2, -.05));
+      info = ['觀音像', '發現觀音像', '手拿淨瓶和楊柳枝、站在蓮花上的觀世音菩薩。神像不要撿走，輕輕移到陰涼的地方安放。'];
+    } else if (kind === 'jigong') {
+      const robe = gz(0x8a7a60), patch = [0x5e6b78, 0x9b5b3a, 0x6b7b4a];
+      const body = new THREE.Group(); body.rotation.z = .12; g.add(body); // 喝醉微微歪一邊
+      body.add(M(new THREE.CylinderGeometry(.06, .07, .02, 14), gz(0x7a6a4a), 0, .01));
+      const rb = M(jitter(lathe([[.065, 0], [.058, .07], [.05, .15], [.045, .21], [0, .22]], 14), .004), robe, 0, .02); body.add(rb);
+      for (let i = 0; i < 5; i++) { const a = rnd(0, 6.3), y = rnd(.05, .19), r = .062 - y * .08; body.add(M(new THREE.BoxGeometry(.025, .025, .004), gz(pick(patch)), Math.sin(a) * r, .02 + y, Math.cos(a) * r, 0, a, rnd(-.4, .4))); } // 補丁
+      const beads = new THREE.Group(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; beads.add(M(new THREE.SphereGeometry(.0055, 6, 5), gz(0x5a3a20), Math.cos(a) * .042, 0, Math.sin(a) * .045)); } beads.position.set(0, .225, -.005); beads.rotation.x = -.35; body.add(beads); // 佛珠
+      face(body, .285, -.003, { grin: true, closed: true, brow: 0x2a2520 });
+      [1, -1].forEach(sd => body.add(M(new THREE.SphereGeometry(.009, 6, 5), col(0xe8907a), sd * .024, .277, -.033))); // 紅臉頰
+      const hat = M(new THREE.CylinderGeometry(.04, .046, .06, 14), gz(0x4a443c), 0, .335, .004); body.add(hat); // 僧帽
+      body.add(M(new THREE.BoxGeometry(.05, .045, .004), mat('jgHat', { map: fuTex(), roughness: .5 }), 0, .337, -.045));
+      body.add(M(new THREE.CylinderGeometry(.0075, .007, .16, 6), robe, .065, .24, -.02, .3, 0, -.7));
+      const fan = new THREE.Shape(); fan.moveTo(0, 0); fan.lineTo(-.05, .06); fan.lineTo(-.03, .065); fan.lineTo(-.02, .055); fan.lineTo(0, .07); fan.lineTo(.015, .058); fan.lineTo(.04, .066); fan.lineTo(.05, .06); fan.lineTo(0, 0);
+      body.add(M(new THREE.ShapeGeometry(fan), mat('jgFan', { color: 0xc9b07a, side: THREE.DoubleSide, map: wornTex }), .11, .3, -.04, 0, .3, -.3)); // 破扇
+      const gourd = new THREE.Group(); gourd.position.set(-.07, .13, -.02); body.add(gourd);
+      gourd.add(M(new THREE.SphereGeometry(.024, 12, 10), gz(0xb5651d), 0, 0)); gourd.add(M(new THREE.SphereGeometry(.016, 12, 10), gz(0xb5651d), 0, .033)); gourd.add(M(new THREE.TorusGeometry(.008, .002, 4, 8), col(0xc1121f), 0, .02, 0, Math.PI / 2, 0, 0)); // 酒葫蘆
+      body.add(M(new THREE.BoxGeometry(.03, .008, .05), gz(0xbfa26a), .03, .004, -.05)); body.add(M(new THREE.BoxGeometry(.03, .008, .05), gz(0xbfa26a), -.03, .018, -.04, .3, 0, 0)); // 草鞋
+      info = ['濟公像', '發現濟公像', '一手破扇、一手酒葫蘆，笑得瞇起眼的濟公活佛。神像不要撿走，幫祂移到陰涼的地方安放。'];
+    } else {
+      const robe = gz(0xc2571a);
+      g.add(lotus(.1, 0xd4a640, 0xe8c460)); // 金色蓮花座
+      const legs = M(new THREE.SphereGeometry(.08, 18, 10), gold, 0, .085, 0); legs.scale.set(1, .38, .72); g.add(legs);
+      g.add(M(lathe([[.06, 0], [.058, .05], [.048, .1], [.04, .13], [0, .135]], 16), gold, 0, .095));
+      const sash = M(new THREE.CylinderGeometry(.058, .06, .035, 18, 1, true), robe, 0, .175, 0, 0, 0, .55); g.add(sash); // 袈裟從左肩斜披到右腰
+      g.add(M(new THREE.SphereGeometry(.02, 10, 8), robe, -.045, .215, 0)); // 左肩
+      const lap = M(new THREE.SphereGeometry(.082, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), robe, 0, .085, -.005); lap.scale.set(1.02, .32, .75); g.add(lap); // 蓋住腿的袈裟
+      [1, -1].forEach(sd => g.add(sc(M(new THREE.SphereGeometry(.018, 8, 6), gold, sd * .012, .11, -.06), 1.2, .5, 1))); // 手結禪定印
+      const head = new THREE.Group(); g.add(head); face(head, .275, 0, { closed: true, skin: gold, r: .04 });
+      for (let i = 0; i < 70; i++) { const ph = Math.acos(1 - Math.random() * .9), th = Math.random() * 6.3; head.add(M(new THREE.SphereGeometry(.0058, 5, 4), gz(0x27406a), Math.sin(ph) * Math.cos(th) * .041, .277 + Math.cos(ph) * .041, Math.sin(ph) * Math.sin(th) * .041)); } // 螺髮
+      head.add(M(new THREE.SphereGeometry(.018, 10, 8), gz(0x27406a), 0, .322, 0)); // 肉髻
+      [1, -1].forEach(sd => { const e = M(new THREE.SphereGeometry(.011, 8, 6), gold, sd * .041, .265, .004); e.scale.set(.45, 2.1, .8); head.add(e); }); // 長耳垂
+      head.add(M(new THREE.SphereGeometry(.004, 6, 5), col(0xe8e2d0), 0, .29, -.039)); // 白毫
+      info = ['佛像', '發現佛像', '盤坐在蓮花座上、手結禪定印的佛像。神像不要撿走，幫祂移到陰涼的地方安放。'];
+    }
+    g.scale.setScalar(rnd(.95, 1.2)); g.userData.label = info[0]; g.userData.title = info[1]; g.userData.desc = info[2];
+    g.rotation.set(Math.random() < .35 ? rnd(-.5, .5) : 0, rnd(0, 6.3), Math.random() < .35 ? Math.PI / 2 * pick([1, -1]) : 0); g.rotation.order = 'YXZ'; // 有時倒在地上
+    g.userData.fallen = Math.abs(g.rotation.z) > 1; return g;
+  },
+  robot() {
+    // 原創的復古鐵皮玩具機器人（銀色＋橘色），生鏽褪色
+    const g = new THREE.Group(), tin = mat('tin', { color: 0xb9c0c6, metalness: .7, roughness: .45, map: wornTex }), org = mat('tinOrg', { color: 0xe07a2e, roughness: .5, map: wornTex });
+    [1, -1].forEach(sd => { g.add(M(new THREE.BoxGeometry(.045, .07, .05), tin, sd * .035, .035)); g.add(M(new THREE.BoxGeometry(.05, .015, .065), org, sd * .035, .008, -.006)); });
+    g.add(M(new THREE.BoxGeometry(.12, .1, .07), tin, 0, .12)); g.add(M(new THREE.BoxGeometry(.08, .06, .005), org, 0, .125, -.038));
+    [[-.02, .14], [.02, .14], [0, .11]].forEach(([x, y], i) => g.add(M(new THREE.CylinderGeometry(.008, .008, .006, 10), col([0xf2c230, 0x2a9d8f, 0xe63946][i]), x, y, -.042, Math.PI / 2, 0, 0)));
+    g.add(M(new THREE.CylinderGeometry(.04, .04, .05, 16), tin, 0, .2)); g.add(M(new THREE.SphereGeometry(.04, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('dome', { color: 0xbfe3f0, transparent: true, opacity: .45, roughness: .05 }), 0, .225));
+    [1, -1].forEach(sd => g.add(M(new THREE.CylinderGeometry(.008, .008, .004, 10), col(0xf2c230), sd * .015, .205, -.04, Math.PI / 2, 0, 0)));
+    g.add(M(new THREE.CylinderGeometry(.002, .002, .05, 4), tin, 0, .285)); g.add(M(new THREE.SphereGeometry(.007, 8, 6), col(0xe63946), 0, .312));
+    [1, -1].forEach(sd => { g.add(M(new THREE.CylinderGeometry(.014, .014, .08, 10), tin, sd * .075, .12, 0, 0, 0, sd * .35)); g.add(M(new THREE.TorusGeometry(.012, .004, 4, 8, Math.PI * 1.4), org, sd * .09, .075, 0, 0, Math.PI / 2, 0)); });
+    g.userData.label = '玩具機器人'; g.rotation.order = 'YXZ'; g.rotation.set(0, rnd(0, 6.3), Math.random() < .5 ? Math.PI / 2 : 0); return g;
   },
   dragon() {
     const g = new THREE.Group(), j = mat('jade', { color: 0x2a9d8f, metalness: .3, roughness: .4 }), gold = mat('gold', { color: 0xd4a017, metalness: .7, roughness: .35 });
@@ -713,7 +868,7 @@ for (let i = 0; i < 4; i++) spawn('net', rnd(-30, 30), rnd(-6, 10));
 for (let i = 0; i < 12; i++) spawn('seaglass', rnd(-36, 36), rnd(-10, 4));
 for (let i = 0; i < 3; i++) spawn('mahjong', rnd(-30, 30), rnd(-6, 14));
 for (let i = 0; i < 2; i++) spawn('duck', rnd(-30, 30), rnd(-6, 14));
-spawn('fish', rnd(-20, 20), rnd(-9, -5)); spawn('turtle', rnd(-25, 25), rnd(-9, -4)); spawn('tuna', rnd(-28, 28), rnd(-9, -5)); spawn('deadbird', rnd(-28, 28), rnd(-6, 10)); spawn('deity', rnd(-20, 20), rnd(0, 12));
+spawn('fish', rnd(-20, 20), rnd(-9, -5)); spawn('turtle', rnd(-25, 25), rnd(-9, -4)); spawn('tuna', rnd(-28, 28), rnd(-9, -5)); spawn('deadbird', rnd(-28, 28), rnd(-6, 10)); for (let i = 0; i < 3; i++) spawn('deity', rnd(-28, 28), rnd(-5, 12)); spawn('robot', rnd(-28, 28), rnd(-5, 12));
 { const rare = ['frisbee', 'dragon', 'sparrow', 'gull']; for (let i = 0; i < 3; i++) spawn(rare.splice(ri(0, rare.length), 1)[0], rnd(-28, 28), rnd(-6, 18)); }
 
 // ================== 集合點：Stanley、牌子、垃圾山、樹 ==================
@@ -1039,7 +1194,7 @@ function interact(it) {
     case 'event': return sheet(t.t, t.d, [['知道了', () => { S.found++; removeItem(it); world.remove(it.g); drawHUD(); }]]);
     case 'report': return reportFind(it);
     case 'tuna': return tunaCheck(it, []);
-    case 'shrine': return sheet(t.t, t.d, [['移到陰涼處', () => { S.found++; removeItem(it); flyTo(it.g, V(SHADE.x + rnd(-1.4, 1.4), it.g.position.y, SHADE.z - 1.8 + rnd(-.6, .6)), 1.1); toast('已經安放在樹下陰涼處'); drawHUD(); }], ['先不動']]);
+    case 'shrine': { const u = it.g.userData; return sheet(u.title || t.t, (u.desc || t.d) + (u.fallen ? '\n祂倒在地上，先輕輕扶正。' : ''), [['移到陰涼處安放', () => { S.found++; removeItem(it); it.g.rotation.x = it.g.rotation.z = 0; place(it.g, it.g.position.x, it.g.position.z); flyTo(it.g, V(SHADE.x + rnd(-1.6, 1.6), it.g.position.y, SHADE.z - 1.8 + rnd(-.7, .7)), 1.1); toast(`${u.label || t.n}已經安放在樹下陰涼處`); drawHUD(); }], ['先不動']]); }
     case 'bird': return sheet(t.t, t.d, [['好，不打擾牠', () => { S.found++; it.bob = -2; removeItem(it); birdsFlying.push(it); drawHUD(); }]]);
     case 'ufo': return sheet(t.t, t.d, [['撿起來', () => { const b = S.bags.find(x => x.t === 'gen' && !x.tied && x.n < cap(x)); if (!b) return toast('需要一個沒滿的一般垃圾袋'); b.n++; S.picked++; S.found++; removeItem(it); world.remove(it.g); drawHUD(); }], ['先不要']]);
     case 'drag': if (S.dragged.length >= MAX_DRAG) return toast(`已經綁了 ${MAX_DRAG} 件，太重了！先拖回集合點`); return tieOn(it);
