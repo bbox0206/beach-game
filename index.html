@@ -27,14 +27,14 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #bags{position:absolute;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 54px);display:flex;flex-direction:column;gap:6px;align-items:flex-end;max-width:46vw}
 #bags button{text-align:left;font-size:14px;line-height:1.25;padding:6px 12px;min-height:48px}
 #bags button small{display:block;font-weight:500;font-size:12px}
-#bags .full{background:var(--acc);color:#fff}#bags .tied{background:var(--green);color:#fff}
+#bags.many button{min-height:34px;padding:4px 10px;font-size:13px}#bags.many small{display:none}#bags .full{background:var(--acc);color:#fff}#bags .tied{background:var(--green);color:#fff}
 #bags .none{background:var(--card);border-radius:14px;padding:8px 12px;font-size:13px;font-weight:700;pointer-events:none}
 #pack{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom))}
 #nav{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--card);border-radius:16px;padding:6px 14px 6px 8px;display:none;align-items:center;gap:8px;font-weight:700;font-size:14px;pointer-events:none}
 #nav i{width:30px;height:30px;border-radius:50%;background:var(--red);position:relative;display:block}
 #nav i::after{content:"";position:absolute;left:50%;top:3px;margin-left:-5px;border:5px solid transparent;border-bottom:12px solid #fff;border-top:0}
 #toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(15,33,41,.92);color:#fff;padding:10px 18px;border-radius:16px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;max-width:86vw;text-align:center}
-#toast.on{opacity:1}
+#toast.on{opacity:1}#toast.warn{background:rgba(200,30,40,.95);font-size:18px}
 .tag{position:fixed;transform:translate(-50%,-100%);background:rgba(15,33,41,.85);color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:12px;pointer-events:none;white-space:nowrap;display:none}
 #stanTag{background:var(--red)}
 #joy{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.55);touch-action:none}
@@ -88,8 +88,9 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <small>網頁版原型・地面、漂流木、礁岩貼圖取自實際淨灘照片；部分 3D 模型來自 Poly Haven（CC0）</small>
   <ul>
     <li>左下圓形搖桿：往上推前進、往下退後、左右轉彎；拖曳畫面可以上下左右看</li>
-    <li>先找戴紅帽的 <b>Stanley</b> 領袋子：76 升大袋裝寶特瓶或保麗龍，33 升小袋裝可回收或一般垃圾，最多 3 袋</li>
-    <li>走近點垃圾，會跪下伸手撿起來，再選要放哪一袋</li>
+    <li>先找戴紅帽的 <b>Stanley</b> 領袋子（76 升或 33 升），每個袋子選裝寶特瓶或一般垃圾，最多 6 袋。只有寶特瓶回收，保麗龍等其他都算一般垃圾</li>
+    <li>走近點垃圾，會跪下伸手撿起來。袋子都是同一種就自動裝袋，撿錯會提醒你放回去；袋子有兩種就選要放哪一袋</li>
+    <li>不要太靠近海邊，小心浪</li>
     <li>點右上角的袋子綁袋，綁好走回集合點就會堆上垃圾山</li>
     <li>浮球、輪胎等大型垃圾用繩子綁起來，一次最多拖 6 件回去；只有漁網要叫夥伴</li>
     <li>海玻璃、麻將這些有趣的東西可以收進背包</li>
@@ -229,12 +230,14 @@ const lathe = (pts, seg = 18) => new THREE.LatheGeometry(pts.map(p => new THREE.
 function M(geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); return o; }
 
 // ================== 垃圾規則 ==================
-const CAP = { pet: 12, foam: 12, rec: 8, gen: 8 };
-const BAGN = { pet: '76升・寶特瓶', foam: '76升・保麗龍', rec: '33升・可回收', gen: '33升・一般垃圾' };
+// 只有寶特瓶回收（塑膠籃另外用拖的）；其他都算一般垃圾，髒的保麗龍也不能回收
+const MAX_BAGS = 6, BAGT = { pet: '寶特瓶', gen: '一般垃圾' };
+const cap = b => b.size === 76 ? 12 : 8;
+const bagName = b => `${b.size}升・${BAGT[b.t]}`;
 const T = {
-  pet: { n: '寶特瓶', bag: 'pet', pts: 10, k: 'bag' }, jug: { n: '塑膠罐', bag: 'rec', pts: 10, k: 'bag' },
-  can: { n: '鋁罐', bag: 'rec', pts: 10, k: 'bag' }, cap: { n: '瓶蓋', bag: 'rec', pts: 8, k: 'bag' },
-  foam: { n: '保麗龍碎塊', bag: 'foam', pts: 8, k: 'bag' }, sbag: { n: '塑膠袋', bag: 'gen', pts: 8, k: 'bag' },
+  pet: { n: '寶特瓶', bag: 'pet', pts: 10, k: 'bag' }, jug: { n: '塑膠罐', bag: 'gen', pts: 10, k: 'bag' },
+  can: { n: '鋁罐', bag: 'gen', pts: 10, k: 'bag' }, cap: { n: '瓶蓋', bag: 'gen', pts: 8, k: 'bag' },
+  foam: { n: '保麗龍碎塊', bag: 'gen', pts: 8, k: 'bag' }, sbag: { n: '塑膠袋', bag: 'gen', pts: 8, k: 'bag' },
   straw: { n: '吸管', bag: 'gen', pts: 6, k: 'bag' }, slipper: { n: '拖鞋', bag: 'gen', pts: 8, k: 'bag' },
   lighter: { n: '打火機', bag: 'gen', pts: 8, k: 'bag' }, rope: { n: '繩子碎段', bag: 'gen', pts: 8, k: 'bag' },
   brush: { n: '牙刷', bag: 'gen', pts: 8, k: 'bag' }, cup: { n: '塑膠杯', bag: 'gen', pts: 8, k: 'bag' },
@@ -578,7 +581,8 @@ function runTweens(dt) { for (let i = tweens.length - 1; i >= 0; i--) { const w 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ================== 介面 ==================
-function toast(s) { const t = $('toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2800); }
+let seaWarnAt = 0;
+function toast(s) { const t = $('toast'); t.classList.remove('warn'); t.textContent = s; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2800); }
 function sheet(title, body, opts) {
   $('shT').textContent = title; $('shB').textContent = body || ''; $('shB').style.display = body ? '' : 'none';
   const o = $('shO'); o.innerHTML = '';
@@ -588,12 +592,12 @@ function sheet(title, body, opts) {
 function drawHUD() {
   $('score').innerHTML = `撿了 <b>${S.picked}</b> 件・大型 <b>${S.big}</b> 件・送回 <b>${S.delivered}</b> 袋`;
   $('pack').textContent = `背包 ${S.pack.length}`;
-  const box = $('bags'); box.innerHTML = '';
+  const box = $('bags'); box.innerHTML = ''; box.classList.toggle('many', S.bags.length > 3);
   if (!S.bags.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = S.dragged.length ? `拖著 ${S.dragged.length} 件大型垃圾` : '身上沒有袋子'; box.appendChild(d); return; }
   S.bags.forEach(b => {
-    const full = b.n >= CAP[b.t], btn = document.createElement('button');
+    const full = b.n >= cap(b), btn = document.createElement('button');
     btn.className = b.tied ? 'tied' : full ? 'full' : '';
-    btn.innerHTML = `${BAGN[b.t]}　${b.n}/${CAP[b.t]}<small>${b.tied ? '已綁好，走回集合點' : full ? '滿了！點這裡綁袋' : '點這裡綁袋'}</small>`;
+    btn.innerHTML = `${bagName(b)}　${b.n}/${cap(b)}<small>${b.tied ? '已綁好，走回集合點' : full ? '滿了！點這裡綁袋' : '點這裡綁袋'}</small>`;
     btn.onclick = () => tieAsk(b); box.appendChild(btn);
   });
   if (S.dragged.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = `拖著 ${S.dragged.length} 件大型垃圾`; box.appendChild(d); }
@@ -640,10 +644,20 @@ function askBag(it) {
   if (t.k === 'collect') return sheet(`撿到${t.n}！`, t.d, [['放進背包收藏', () => { S.pack.push(t.n); S.found++; drawHUD(); stow(it); toast(`${t.n}收進背包了`); }], ['放回去', () => putBack(it)]]);
   const open = S.bags.filter(b => !b.tied);
   if (!open.length) { toast('袋子都綁起來了，回集合點跟 Stanley 拿新袋子'); return putBack(it); }
-  sheet(`撿起${t.n}`, '', open.map(b => [`${BAGN[b.t]}（${b.n}/${CAP[b.t]}）`, () => {
-    if (b.t !== t.bag) { S.wrong++; toast(`${t.n}不能放進「${BAGN[b.t]}」`); return askBag(it); }
-    if (b.n >= CAP[b.t]) { toast('這袋滿了，先綁袋'); return askBag(it); }
-    b.n++; S.picked++; drawHUD(); stow(it); if (b.n >= CAP[b.t]) toast('袋子滿了，點右上角的袋子綁袋');
+  const room = open.filter(b => b.n < cap(b));
+  if (!room.length) { toast('袋子都滿了，先點右上角的袋子綁袋'); return putBack(it); }
+  const put = b => { b.n++; S.picked++; drawHUD(); stow(it); if (b.n >= cap(b)) toast(`${bagName(b)}滿了，點右上角的袋子綁袋`); };
+  const kinds = [...new Set(room.map(b => b.t))];
+  if (kinds.length === 1) { // 身上只有同一種袋子：直接裝，不用每次問
+    const k = kinds[0];
+    if (t.bag === k) { const b = room[0]; toast(`${t.n} → ${bagName(b)}`); return put(b); }
+    toast(k === 'pet' ? `${t.n}不是寶特瓶，你的袋子只裝寶特瓶，先放回去` : `${t.n}要回收，不放一般垃圾袋，先放回去`);
+    return putBack(it);
+  }
+  const groups = {}; room.forEach(b => { const k = bagName(b); (groups[k] = groups[k] || []).push(b); });
+  sheet(`撿起${t.n}`, '要放哪一種袋子？', Object.values(groups).map(g => [`${bagName(g[0])}${g.length > 1 ? `（${g.length} 袋）` : `（${g[0].n}/${cap(g[0])}）`}`, () => { const b = g[0];
+    if (b.t !== t.bag) { S.wrong++; toast(`${t.n}不能放進「${bagName(b)}」`); return askBag(it); }
+    put(b);
   }]).concat([['放回去', () => putBack(it)]]));
 }
 async function tieOn(it) {
@@ -670,14 +684,15 @@ function tieAsk(b) {
   if (busy()) return;
   if (b.tied) return toast('這袋已經綁好了，走回集合點');
   if (!b.n) return toast('空袋子不用綁');
-  sheet('綁袋', `把「${BAGN[b.t]}」（${b.n}/${CAP[b.t]}）綁起來嗎？綁好就不能再裝。`, [['綁起來', () => tieBag(b)], ['先不要']]);
+  sheet('綁袋', `把「${bagName(b)}」（${b.n}/${cap(b)}）綁起來嗎？綁好就不能再裝。`, [['綁起來', () => tieBag(b)], ['先不要']]);
 }
 function takeBag() {
   if (flat(S.pos, stanley.position) > GATHER_R) return toast('走到 Stanley 旁邊再跟他拿袋子');
-  if (S.bags.length >= 3) return toast('Stanley：一次最多拿 3 個袋子喔！');
-  const add = t => { S.bags.push({ t, n: 0, tied: false }); drawHUD(); };
-  sheet('Stanley：要哪一種袋子？', '拿袋時就決定好分類。', [['76升大袋・寶特瓶', () => add('pet')], ['76升大袋・保麗龍', () => add('foam')],
-    ['33升小袋・可回收（塑膠罐、鋁罐、瓶蓋）', () => add('rec')], ['33升小袋・一般垃圾（塑膠袋、吸管、拖鞋…）', () => add('gen')], ['先不用']]);
+  if (S.bags.length >= MAX_BAGS) return toast(`Stanley：一次最多拿 ${MAX_BAGS} 個袋子喔！`);
+  const add = (size, t) => { S.bags.push({ size, t, n: 0, tied: false }); drawHUD(); if (S.bags.length < MAX_BAGS) takeBag(); else toast(`拿了 ${MAX_BAGS} 個袋子，出發撿垃圾！`); };
+  const opts = [['76升大袋・寶特瓶', () => add(76, 'pet')], ['76升大袋・一般垃圾', () => add(76, 'gen')], ['33升小袋・寶特瓶', () => add(33, 'pet')], ['33升小袋・一般垃圾', () => add(33, 'gen')]];
+  sheet('Stanley：要哪一種袋子？', `已經拿了 ${S.bags.length}/${MAX_BAGS} 個。只有寶特瓶回收，其他（含保麗龍）都放一般垃圾。\n全部拿同一種袋子，撿起來會自動裝袋。`,
+    opts.concat([[S.bags.length ? '好了，出發' : '先不用']]));
 }
 function flyTo(obj, dest, dur = .8) { const a = obj.position.clone(); return tween(dur, k => { obj.position.lerpVectors(a, dest, k); obj.position.y += Math.sin(k * Math.PI) * 1.2; }); }
 function toPile(g) { world.attach(g); flyTo(g, V(PILE.x + rnd(-3.6, -2), g.position.y * .3 + rnd(.05, .3), PILE.z + rnd(-1.8, 1.8))); }
@@ -690,7 +705,7 @@ function interact(it) {
     case 'event': return sheet(t.t, t.d, [['知道了', () => { S.found++; removeItem(it); world.remove(it.g); drawHUD(); }]]);
     case 'shrine': return sheet(t.t, t.d, [['移到陰涼處', () => { S.found++; removeItem(it); flyTo(it.g, V(SHADE.x + rnd(-1.4, 1.4), it.g.position.y, SHADE.z - 1.8 + rnd(-.6, .6)), 1.1); toast('已經安放在樹下陰涼處'); drawHUD(); }], ['先不動']]);
     case 'bird': return sheet(t.t, t.d, [['好，不打擾牠', () => { S.found++; it.bob = -2; removeItem(it); birdsFlying.push(it); drawHUD(); }]]);
-    case 'ufo': return sheet(t.t, t.d, [['撿起來', () => { const b = S.bags.find(x => x.t === 'gen' && !x.tied && x.n < CAP.gen); if (!b) return toast('需要一個沒滿的 33 升一般垃圾袋'); b.n++; S.picked++; S.found++; removeItem(it); world.remove(it.g); drawHUD(); }], ['先不要']]);
+    case 'ufo': return sheet(t.t, t.d, [['撿起來', () => { const b = S.bags.find(x => x.t === 'gen' && !x.tied && x.n < cap(x)); if (!b) return toast('需要一個沒滿的一般垃圾袋'); b.n++; S.picked++; S.found++; removeItem(it); world.remove(it.g); drawHUD(); }], ['先不要']]);
     case 'drag': if (S.dragged.length >= MAX_DRAG) return toast(`已經綁了 ${MAX_DRAG} 件，太重了！先拖回集合點`); return tieOn(it);
   }
   if (t.k === 'bag' && !S.bags.length) return toast('先回集合點跟 Stanley 拿垃圾袋');
@@ -716,7 +731,7 @@ function checkGather() {
   if (S.anim || flat(S.pos, GATHER) > GATHER_R) return;
   const tied = S.bags.filter(b => b.tied);
   if (!tied.length && !S.dragged.length) return;
-  tied.forEach(b => { const bag = addPileBag(b.t === 'pet' || b.t === 'foam'); const dest = bag.position.clone(); bag.position.copy(camera.position).add(V(0, -.5, 0)); flyTo(bag, dest); S.delivered++; });
+  tied.forEach(b => { const bag = addPileBag(b.size === 76); const dest = bag.position.clone(); bag.position.copy(camera.position).add(V(0, -.5, 0)); flyTo(bag, dest); S.delivered++; });
   S.bags = S.bags.filter(b => !b.tied);
   const nd = S.dragged.length; S.dragged.forEach(g => toPile(g)); S.dragged = []; ropeSegs.forEach(m => m.visible = false);
   drawHUD();
@@ -820,6 +835,7 @@ function loop(now) {
       S.yaw -= S.turn * D2R * dt;
       S.pos.x -= Math.sin(S.yaw) * S.speed * dt; S.pos.z -= Math.cos(S.yaw) * S.speed * dt;
       S.pos.x = Math.max(-38, Math.min(38, S.pos.x)); S.pos.z = Math.max(-11, Math.min(25, S.pos.z));
+      if (S.pos.z < -8 && now - (seaWarnAt || 0) > 7000) { seaWarnAt = now; toast('⚠ 不要太靠近海邊！小心浪打上來，往回走'); $('toast').classList.add('warn'); }
     }
     if (S.playing) checkGather();
   }
