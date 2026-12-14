@@ -1,0 +1,58 @@
+[
+ {
+  "k": "tire",
+  "files": [
+   "old_tyre.gltf.json"
+  ],
+  "scale": 1,
+  "flat": true
+ },
+ {
+  "k": "crate",
+  "files": [
+   "plastic_crate_02.gltf.json"
+  ],
+  "scale": 1
+ },
+ {
+  "k": "jug",
+  "files": [
+   "plastic_bottle_gallon.gltf.json",
+   "multi_cleaner_bottle.gltf.json",
+   "bleach_bottle.gltf.json"
+  ],
+  "scale": 1,
+  "lay": true
+ },
+ {
+  "k": "duck",
+  "files": [
+   "rubber_duck_toy.gltf.json"
+  ],
+  "scale": 0.3
+ },
+ {
+  "k": "metal",
+  "files": [
+   "rusted_wheel_rim_01.gltf.json"
+  ],
+  "scale": 1,
+  "flat": true
+ },
+ {
+  "k": "lifejacket",
+  "files": [
+   "life_jacket.gltf.json"
+  ],
+  "scale": 1,
+  "flat": true
+ },
+ {
+  "k": "lifebuoy",
+  "files": [
+   "lifebuoy.gltf.json"
+  ],
+  "scale": 1,
+  "flat": true
+ }
+]
