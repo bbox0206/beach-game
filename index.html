@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>淨灘遊戲</title>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="淨灘遊戲">
+<link rel="apple-touch-icon" href="tex/apple-touch-icon.png"><meta name="theme-color" content="#0b6e8a">
 <meta name="claude:search" content="第一人稱淨灘遊戲網頁版。玩家在灰色礫石灘上用圓形搖桿走動，點垃圾就跪下伸手撿起，分類放進 76 升或 33 升垃圾袋、綁袋後送回集合點堆成垃圾山，大型垃圾用繩子綁起來拖回去。沙灘有大量漂流木、消波塊和寶特瓶、鋁罐、保麗龍、漁網等垃圾，還能收藏海玻璃和麻將，最後和垃圾山自拍。">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -11,6 +15,10 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#a9cfe3;color:var(--ink);font:16px/1.45 "Noto Sans TC",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
 button{font:inherit;font-weight:700;border:0;border-radius:16px;min-height:44px;padding:0 16px;cursor:pointer;color:var(--ink);background:var(--card)}
+button:active{transform:scale(.96);filter:brightness(.9)}button{transition:transform .08s,filter .08s,background .12s}
+#sheet .opts button.picked,#sheet .opts button:active{background:var(--acc);color:#fff}
+@keyframes newbag{0%{transform:scale(1.15);background:var(--acc);color:#fff}100%{transform:scale(1)}}#bags button.new{animation:newbag .6s ease-out}
+#fsBtn{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 54px);font-size:14px;min-height:38px;padding:0 12px}
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -74,6 +82,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <div id="hud">
   <div id="score"></div>
   <button id="endBtn">結束淨灘</button>
+  <button id="fsBtn">⛶ 全螢幕</button>
   <div id="bags"></div>
   <button id="pack">背包 0</button>
   <div id="nav"><i id="navArrow"></i><span id="navText"></span></div>
@@ -122,7 +131,8 @@ const D2R = Math.PI / 180;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.floor(rnd(a, b));
 const pick = arr => arr[ri(0, arr.length)];
-const STAND_H = 1.6, KNEEL_H = .75, STAND_PITCH = 35, WALK = 3, TURN = 95, PICK_RANGE = 3.5, GATHER_R = 5, MAX_DRAG = 6;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const STAND_H = 1.6, KNEEL_H = .75, STAND_PITCH = 55, WALK = 3, TURN = 95, PICK_RANGE = 3.5, GATHER_R = 5, MAX_DRAG = 6;
 
 // 顏色管理：程式裡寫的十六進位顏色都當 sRGB，轉成線性再計算光線
 { const sh = THREE.Color.prototype.setHex; THREE.Color.prototype.setHex = function (h) { sh.call(this, h); return this.convertSRGBToLinear(); }; }
@@ -207,6 +217,13 @@ const beadTex = canvasTex('bead', 128, 128, (g, w, h) => {
   for (let i = 0; i < 260; i++) { g.strokeStyle = `rgba(150,145,130,${rnd(.15, .4)})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, rnd(2, 5), 0, 7); g.stroke(); }
   for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(120,100,70,${rnd(.05, .2)})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, rnd(3, 12), 0, 7); g.fill(); }
 }, [2, 2]);
+function slipperTex() { return canvasTex('slipfoot', 128, 256, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+  const blot = (x, y, rx, ry, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry)); gr.addColorStop(0, `rgba(70,60,50,${a})`); gr.addColorStop(1, 'rgba(70,60,50,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+  blot(w * .5, h * .78, 30, 34, .45); blot(w * .55, h * .32, 36, 40, .4); for (let i = 0; i < 5; i++) blot(w * (.3 + i * .1), h * (.13 + Math.abs(i - 1) * .02), 9, 11, .35);
+  for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${ri(60, 120)},${ri(55, 100)},${ri(40, 80)},${rnd(.1, .4)})`; g.fillRect(Math.random() * w, Math.random() * h, rnd(1, 3), rnd(1, 3)); }
+  for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(255,255,255,${rnd(.15, .35)})`; g.lineWidth = rnd(.5, 1.5); const x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd(-8, 8), y + rnd(-8, 8)); g.stroke(); }
+}); }
 const rustTex = canvasTex('rust', 128, 128, (g, w, h) => {
   g.fillStyle = '#7a3e1e'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${ri(120, 190)},${ri(50, 90)},${ri(20, 40)},${rnd(.2, .6)})`; g.fillRect(Math.random() * w, Math.random() * h, rnd(1, 6), rnd(1, 6)); }
@@ -344,12 +361,26 @@ const BUILD = {
     g.rotation.set(Math.PI / 2, rnd(0, 6.3), 0); return g;
   },
   slipper() {
-    const g = new THREE.Group(), c = pick([0x264653, 0xe76f51, 0x2a9d8f, 0xf4d35e, 0x1d4ed8]);
-    const sh = new THREE.Shape(); sh.absellipse(0, 0, .045, .13, 0, Math.PI * 2, false, 0);
-    const sole = M(new THREE.ExtrudeGeometry(sh, { depth: .018, bevelEnabled: false }), mat('sl' + c, { color: c, roughness: .9 }), 0, 0, 0, -Math.PI / 2, 0, 0);
-    sole.scale.set(1, 1, 1); g.add(sole);
-    g.add(M(new THREE.TorusGeometry(.04, .007, 6, 14, Math.PI), col(0x333333), 0, .018, -.03, 0, Math.PI / 2, 0));
-    g.rotation.set(Math.random() < .3 ? Math.PI : 0, rnd(0, 6.3), 0); return g;
+    // 夾腳拖：腳形鞋底（上下兩層）、Y 字鞋帶、腳印髒汙；有時翻面、有時一邊鞋帶脫落
+    const P = pick([[0x2f5fb3, 0xf1f1ec, 0x2f5fb3], [0x2f5fb3, 0xf1f1ec, 0x2f5fb3], [0x1f1f1f, 0x3a3a3a, 0x111111], [0xf09bb0, 0xf5e9ec, 0xe2557c], [0xf2cf4a, 0xe8e2c8, 0x2a9d8f], [0x2a9d8f, 0x1c1c1c, 0x1c1c1c]]);
+    const fade = Math.round(rnd(0, 3)) / 10, fc = c => { const a = new THREE.Color(c), b = new THREE.Color(0xbdb8ae); return a.lerp(b, fade).convertLinearToSRGB().getHexString(); };
+    const g = new THREE.Group(), mirror = Math.random() < .5 ? -1 : 1, X = x => x * mirror;
+    const sh = new THREE.Shape();
+    sh.moveTo(X(0), -.13); sh.bezierCurveTo(X(.04), -.13, X(.039), -.09, X(.034), -.055); sh.bezierCurveTo(X(.03), -.02, X(.036), .01, X(.046), .045);
+    sh.bezierCurveTo(X(.054), .085, X(.04), .13, X(.006), .132); sh.bezierCurveTo(X(-.03), .134, X(-.046), .1, X(-.047), .06);
+    sh.bezierCurveTo(X(-.048), .02, X(-.036), -.02, X(-.034), -.055); sh.bezierCurveTo(X(-.034), -.1, X(-.034), -.13, X(0), -.13);
+    const layer = (depth, hex, map) => { const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: .002, bevelSize: .002, bevelSegments: 2, curveSegments: 10 });
+      const pos = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) * mirror + .06) / .12, (pos.getY(i) + .14) / .28);
+      const c = parseInt(hex, 16); return new THREE.Mesh(geo, mat(`sl${hex}${map ? 't' : ''}`, { color: c, roughness: .92, map: map || null })); };
+    const top = layer(.009, fc(P[0]), slipperTex()), bot = layer(.011, fc(P[1]));
+    bot.rotation.x = top.rotation.x = -Math.PI / 2; top.position.y = .013; g.add(bot); g.add(top);
+    const sc = fc(P[2]), strapM = mat('slst' + sc, { color: parseInt(sc, 16), roughness: .7 }), y0 = .026, post = V(X(.004), y0 + .004, -.085);
+    const broken = Math.random() < .25 ? pick([-1, 1]) : 0;
+    [1, -1].forEach(sd => { const pts = [V(X(.046 * sd), y0, 0), V(X(.042 * sd), y0 + .03, -.02), V(X(.02 * sd), y0 + .03, -.06), post];
+      if (broken === sd) { pts[0] = V(X(.062 * sd), .004, .02); pts[1] = V(X(.05 * sd), .006, -.02); }
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, .0055, 6), strapM)); });
+    g.add(M(new THREE.CylinderGeometry(.007, .007, .012, 8), strapM, post.x, y0 - .002, post.z));
+    const flip = Math.random() < .3; g.rotation.set(flip ? Math.PI : 0, rnd(0, 6.3), flip ? 0 : rnd(-.08, .08)); return g;
   },
   lighter() {
     const g = new THREE.Group(), c = pick([0xf4d35e, 0xe63946, 0x3a86ff, 0x2a9d4b]);
@@ -581,46 +612,113 @@ spawn('fish', rnd(-20, 20), rnd(-9, -5)); spawn('turtle', rnd(-25, 25), rnd(-2, 
 
 // ================== 集合點：Stanley、牌子、垃圾山、樹 ==================
 const GATHER = new THREE.Vector3(8, 0, 20), PILE = new THREE.Vector3(10.5, 0, 21.5), SHADE = new THREE.Vector3(-6, 0, 24);
-const stanley = new THREE.Group(); stanley.position.set(7.2, 0, 18.8); world.add(stanley);
+const stanley = new THREE.Group(); stanley.position.set(7.2, 0, 18.8); world.add(stanley); const STAN_POS0 = stanley.position.clone();
 // 人物產生器（Stanley、自拍夥伴共用）。臉朝 -z
 function makePerson(o = {}) {
   const g = new THREE.Group(), shirt = col(o.shirt ?? 0xf7f7f5), skin = col(o.skin ?? 0xd9a77f), pants = col(o.pants ?? 0x3a4a5a);
   const hip = new THREE.Group(); g.add(hip);
-  hip.add(M(new THREE.CylinderGeometry(.075, .07, .75, 10), pants, -.09, .38)); hip.add(M(new THREE.CylinderGeometry(.075, .07, .75, 10), pants, .09, .38));
+  const leg = side => { const pv = new THREE.Group(); pv.position.set(side * .09, .75, 0); hip.add(pv);
+    pv.add(M(new THREE.CylinderGeometry(.075, .07, .72, 10), pants, 0, -.36)); pv.add(M(new THREE.BoxGeometry(.1, .06, .21), col(o.shoe ?? 0x2b2b2b), 0, -.72, -.04)); return pv; };
+  const lLeg = leg(-1), rLeg = leg(1);
   const torso = new THREE.Group(); torso.position.y = .75; hip.add(torso);
   torso.add(M(new THREE.CylinderGeometry(.19, .17, .62, 14), shirt, 0, .3));
+  if (o.stripes) o.stripes.forEach(([y, c]) => torso.add(M(new THREE.CylinderGeometry(.1915 - y * .03, .1915 - y * .03, .018, 14, 1, true), col(c), 0, y)));
   const head = new THREE.Group(); head.position.y = .77; torso.add(head);
   head.add(M(new THREE.SphereGeometry(.13, 16, 12), skin));
   const eye = col(0x222222); head.add(M(new THREE.SphereGeometry(.014, 6, 6), eye, .045, .01, -.12)); head.add(M(new THREE.SphereGeometry(.014, 6, 6), eye, -.045, .01, -.12));
   if (o.mouth !== false) head.add(M(new THREE.TorusGeometry(.03, .007, 6, 10, Math.PI), col(0x7a2e2e), 0, -.045, -.122, 0, 0, Math.PI));
   const hc = o.hatColor ?? 0xe63946;
-  if (o.hat === 'cap') { const r = glossy(hc); head.add(M(new THREE.SphereGeometry(.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), r, 0, .04)); head.add(M(new THREE.BoxGeometry(.2, .015, .14), r, 0, .045, -.15)); }
+  if (o.hat === 'cap') { const r = o.capMat ? mat('cap' + hc, { color: hc, roughness: .85 }) : glossy(hc); head.add(M(new THREE.SphereGeometry(.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), r, 0, .04)); head.add(M(new THREE.BoxGeometry(.2, .015, .14), r, 0, .045, -.15));
+    if (o.capTrim) head.add(M(new THREE.TorusGeometry(.136, .006, 6, 28), col(o.capTrim), 0, .045, 0, Math.PI / 2, 0, 0));
+    if (o.shades) { const fr = col(o.shades), ln = mat('shadeLens', { color: 0x9aa7b4, roughness: .12, metalness: .75 });
+      const sg = new THREE.Group(); sg.position.set(0, .1, -.118); sg.rotation.x = -.42; head.add(sg); // 墨鏡推到帽子前面
+      [1, -1].forEach(sd => { const l = M(new THREE.BoxGeometry(.1, .042, .012), ln, sd * .053, 0, -.01, 0, sd * .18, 0); sg.add(l); });
+      sg.add(M(new THREE.BoxGeometry(.235, .014, .02), fr, 0, .026, -.008));
+      [1, -1].forEach(sd => sg.add(M(new THREE.BoxGeometry(.012, .012, .15), fr, sd * .128, -.005, .065, .5, 0, 0)));} }
   else if (o.hat === 'sun') { const r = col(hc); head.add(M(new THREE.CylinderGeometry(.25, .25, .015, 20), r, 0, .09)); head.add(M(new THREE.CylinderGeometry(.13, .14, .1, 16), r, 0, .14)); }
   else if (o.hat === 'bucket') { const r = col(hc); head.add(M(new THREE.CylinderGeometry(.13, .19, .12, 16), r, 0, .1)); }
   else head.add(M(new THREE.SphereGeometry(.135, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), col(o.hair ?? 0x1e1a18), 0, .02, .01));
+  if (o.hair && o.hat) [1, -1].forEach(sd => { const h = M(new THREE.SphereGeometry(.045, 8, 6), col(o.hair), sd * .112, .0, .03); h.scale.set(.45, 1, 1.1); head.add(h); });
+  if (o.grin) { head.add(M(new THREE.BoxGeometry(.06, .016, .01), col(0xf4f1ea), 0, -.05, -.121)); [1, -1].forEach(sd => head.add(M(new THREE.SphereGeometry(.03, 8, 6), col(o.skin), sd * .065, -.03, -.1))); }
   const arm = side => { const pv = new THREE.Group(); pv.rotation.order = 'YXZ'; pv.position.set(side * .23, .56, 0); torso.add(pv);
-    pv.add(M(new THREE.CylinderGeometry(.055, .05, .55, 8), shirt, 0, -.27)); pv.add(M(new THREE.SphereGeometry(.055, 8, 6), skin, 0, -.57));
-    const f = M(new THREE.CylinderGeometry(.014, .014, .1, 6), skin, 0, -.64); f.visible = false; pv.add(f); pv.userData.finger = f; return pv; };
-  g.userData = { hip, torso, head, rArm: arm(1), lArm: arm(-1) };
+    const hand = o.gloves ? col(o.gloves) : skin;
+    pv.add(M(new THREE.CylinderGeometry(.058, .055, o.tee ? .26 : .55, 8), shirt, 0, o.tee ? -.12 : -.27)); if (o.tee) pv.add(M(new THREE.CylinderGeometry(.045, .043, .32, 8), skin, 0, -.4)); pv.add(M(new THREE.SphereGeometry(.058, 8, 6), hand, 0, -.57));
+    const f = M(new THREE.CylinderGeometry(.014, .014, .1, 6), hand, 0, -.64); if (o.gloveTip) f.add(M(new THREE.SphereGeometry(.016, 6, 5), col(o.gloveTip), 0, -.05)); f.visible = false; pv.add(f); pv.userData.finger = f; return pv; };
+  g.userData = { hip, torso, head, rArm: arm(1), lArm: arm(-1), lLeg, rLeg };
   g.scale.setScalar(o.scale ?? 1); return g;
 }
-const SP = makePerson({ shirt: 0xf7f7f5, pants: 0xc2b59b, hat: 'cap', hatColor: 0xe63946 }); stanley.add(SP);
+// Stanley：桃紅鴨舌帽（白邊）＋帽上綠框運動墨鏡、淺藍條紋 T 恤、藍手套黑指尖、曬黑、灰白鬢角、大笑
+const SP = makePerson({ shirt: 0x6fb3d2, tee: true, stripes: [[.06, 0x4f93b8], [.1, 0x2f74a3], [.14, 0x4f93b8]], pants: 0x3c3f44, shoe: 0x2a2d33, hat: 'cap', hatColor: 0xe0416b, capMat: true, capTrim: 0xf2ece8, shades: 0x4b6b2a, skin: 0xd8a27c, hair: 0x6b6760, gloves: 0x2f5aa8, gloveTip: 0x161616, grin: true }); stanley.add(SP);
 SP.userData.rArm.userData.finger.visible = SP.userData.lArm.userData.finger.visible = true;
-stanley.add(M(new THREE.BoxGeometry(.55, .28, .42), col(0xf2f2ef), -.6, .14, .25)); // 一疊袋子
+// 集合點的袋子堆（Stanley 去撿寶特瓶後，玩家自己來這裡拿袋子）
+const bagStack = new THREE.Group(); bagStack.position.set(STAN_POS0.x - .9, 0, STAN_POS0.z + .4); world.add(bagStack);
+for (let i = 0; i < 6; i++) bagStack.add(M(new THREE.BoxGeometry(.5, .045, .36), col(i % 2 ? 0xeef0ee : 0xdfe4e2), rnd(-.03, .03), .025 + i * .047, rnd(-.03, .03), 0, rnd(-.12, .12), 0));
+bagStack.traverse(o => { o.userData.bagStack = true; }); pickables.push(bagStack);
+// Stanley 手上的寶特瓶袋
+const stanBag = new THREE.Group(); SP.userData.lArm.add(stanBag); stanBag.position.set(0, -.78, 0); stanBag.visible = false;
+stanBag.add(M(new THREE.SphereGeometry(.2, 12, 10), mat('stanbag', { color: 0xf4f6f6, transparent: true, opacity: .8, roughness: .4 }), 0, -.05, 0));
+for (let i = 0; i < 5; i++) stanBag.add(M(new THREE.CylinderGeometry(.03, .03, .16, 8), clearPlastic(pick([0xcfe8f3, 0xe0f2e9, 0xd6e4f7])), rnd(-.08, .08), rnd(-.12, .02), rnd(-.08, .08), rnd(-1, 1), 0, rnd(-1, 1)));
 const STAN_LINES = ['那邊！那邊！', '你腳下還有一個！', '寶特瓶分開裝喔！', '那根吸管你沒看到嗎？', '快來拿袋子！', '不要看我，看地上！', '再撿一個就好…再一個！', '那個不是石頭，是保麗龍！'];
+const ROAM_LINES = ['寶特瓶交給我！', '這邊好多寶特瓶！', '你那邊也有！快！', '寶特瓶是我的，你撿別的！', '腰好痠…再一個！', '袋子快滿了！', '你看！又一個！'];
+const stanS = { mode: 'host', t: 3, dest: null, item: null, after: '', n: 0, total: 0 };
+const stanBagGrow = () => { const k = Math.min(1, stanS.n / 8); stanBag.scale.set(.7 + k * .6, .7 + k * .7, .7 + k * .6); };
 let stanAim = { t: 0, yaw: 0, pitch: 1.5, both: false, side: 1 }, stanLine = 0, stanLineT = 0;
-function animStanley(now, dt) {
-  const u = SP.userData;
-  stanAim.t -= dt;
-  if (stanAim.t <= 0) { stanAim = { t: rnd(.45, 1.3), yaw: rnd(-1.1, 1.1), pitch: rnd(1.0, 1.75), both: Math.random() < .2, side: Math.random() < .3 ? -1 : 1 }; }
-  const poke = Math.sin(now / 55) * .18 * (Math.sin(now / 400) > -.3 ? 1 : 0); // 戳戳戳
-  const k = 1 - Math.exp(-14 * dt);
-  const point = (a, on) => { a.rotation.x += ((on ? stanAim.pitch + poke : .1) - a.rotation.x) * k; a.rotation.y += ((on ? stanAim.yaw * .7 : 0) - a.rotation.y) * k; a.rotation.z += ((on ? 0 : -.15 * Math.sign(a.position.x)) - a.rotation.z) * k; };
-  point(u.rArm, stanAim.side === 1 || stanAim.both); point(u.lArm, stanAim.side === -1 || stanAim.both);
-  u.head.rotation.y += (stanAim.yaw * .6 - u.head.rotation.y) * k; u.head.rotation.x = Math.sin(now / 90) * .05;
-  u.torso.rotation.y += (stanAim.yaw * .25 - u.torso.rotation.y) * k; u.torso.rotation.z = Math.sin(now / 160) * .04;
-  u.hip.position.y = Math.abs(Math.sin(now / 160)) * .04; // 激動得一直跳
-  stanLineT -= dt; if (stanLineT <= 0) { stanLineT = rnd(2.5, 4); stanLine = (stanLine + 1 + ri(0, STAN_LINES.length - 1)) % STAN_LINES.length; $('stanTag').innerHTML = `Stanley・點我拿袋子<br>「${STAN_LINES[stanLine]}」`; }
+function stanAI(dt) {
+  const p = stanley.position;
+  if (stanS.mode === 'host') { if (S.gotBags && S.playing && flat(S.pos, STAN_POS0) > 7 && (stanS.t -= dt) <= 0) stanS.mode = 'seek'; return 'host'; }
+  if (stanS.mode === 'seek') {
+    stanS.item = null;
+    if (stanS.n >= 8) { stanS.dest = V(PILE.x - 2.4 + rnd(-.5, .5), 0, PILE.z - 2 + rnd(-.5, .5)); stanS.after = 'dump'; }
+    else { let best = null, bd = 1e9; for (const it of items) { if (it.k !== 'pet' || flat(it.g.position, S.pos) < 5) continue; const d = flat(it.g.position, p); if (d < bd) { bd = d; best = it; } }
+      if (best && bd < 35) { stanS.dest = best.g.position.clone(); stanS.item = best; stanS.after = 'pick'; } else { stanS.dest = V(rnd(-30, 30), 0, rnd(-6, 12)); stanS.after = 'seek'; } }
+    stanS.mode = 'walk';
+  }
+  if (stanS.mode === 'walk') {
+    if (stanS.item && !items.includes(stanS.item)) { stanS.mode = 'seek'; return 'walk'; }
+    const dx = stanS.dest.x - p.x, dz = stanS.dest.z - p.z, L = Math.hypot(dx, dz);
+    if (L < (stanS.after === 'pick' ? .5 : .3)) { stanS.mode = stanS.after; stanS.t = 0; return 'stand'; }
+    const st = Math.min(1.25 * dt, L); p.x += dx / L * st; p.z += dz / L * st;
+    stanley.rotation.y = lerpAng(stanley.rotation.y, yawTo(dx, dz), 1 - Math.exp(-8 * dt)); return 'walk';
+  }
+  if (stanS.mode === 'pick') {
+    stanS.t += dt;
+    if (stanS.t > .55 && stanS.item) { if (items.includes(stanS.item) && flat(stanS.item.g.position, S.pos) > 2.5) { removeItem(stanS.item); world.remove(stanS.item.g); stanS.n++; stanS.total++; stanBagGrow(); stanLineT = 0; } stanS.item = null; }
+    if (stanS.t > 1.15) { stanS.mode = Math.random() < .2 && flat(S.pos, p) < 14 ? 'nag' : 'seek'; stanS.t = 0; }
+    return 'pick';
+  }
+  if (stanS.mode === 'nag') { stanS.t += dt; stanley.rotation.y = lerpAng(stanley.rotation.y, yawTo(S.pos.x - p.x, S.pos.z - p.z), 1 - Math.exp(-6 * dt)); if (stanS.t > 2.6) stanS.mode = 'seek'; return 'host'; }
+  if (stanS.mode === 'dump') { stanS.t += dt; if (stanS.t > .6 && stanS.n) { addPileBag(true); stanS.n = 0; stanBagGrow(); if (flat(S.pos, GATHER) < 20) toast('Stanley 送回一大袋寶特瓶！'); } if (stanS.t > 1.4) stanS.mode = 'seek'; return 'pick'; }
+  return 'stand';
+}
+function animStanley(now, dt, frozen) {
+  const u = SP.userData, k = 1 - Math.exp(-14 * dt), pose = frozen ? 'host' : stanAI(dt);
+  const ez = (o, prop, v, kk = k) => { o[prop] += (v - o[prop]) * kk; };
+  stanBag.visible = stanS.mode !== 'host' && !frozen;
+  if (pose === 'host') {
+    stanAim.t -= dt;
+    if (stanAim.t <= 0) stanAim = { t: rnd(.45, 1.3), yaw: rnd(-1.1, 1.1), pitch: rnd(1.0, 1.75), both: Math.random() < .2, side: Math.random() < .3 ? -1 : 1 };
+    if (stanBag.visible) { stanAim.side = 1; stanAim.both = false; }
+    const poke = Math.sin(now / 55) * .18 * (Math.sin(now / 400) > -.3 ? 1 : 0);
+    const point = (a, on) => { ez(a.rotation, 'x', on ? stanAim.pitch + poke : .1); ez(a.rotation, 'y', on ? stanAim.yaw * .7 : 0); ez(a.rotation, 'z', on ? 0 : -.15 * Math.sign(a.position.x)); };
+    point(u.rArm, stanAim.side === 1 || stanAim.both); point(u.lArm, stanAim.side === -1 || stanAim.both);
+    ez(u.head.rotation, 'y', stanAim.yaw * .6); u.head.rotation.x = Math.sin(now / 90) * .05;
+    ez(u.torso.rotation, 'y', stanAim.yaw * .25); ez(u.torso.rotation, 'x', 0); u.torso.rotation.z = Math.sin(now / 160) * .04;
+    u.hip.position.y = Math.abs(Math.sin(now / 160)) * .04; ez(u.lLeg.rotation, 'x', 0); ez(u.rLeg.rotation, 'x', 0);
+  } else if (pose === 'walk') {
+    const ph = now / 190, sw = Math.sin(ph);
+    u.lLeg.rotation.x = sw * .5; u.rLeg.rotation.x = -sw * .5; ez(u.rArm.rotation, 'x', -sw * .45); ez(u.rArm.rotation, 'y', 0); ez(u.rArm.rotation, 'z', -.1);
+    ez(u.lArm.rotation, 'x', .1 + sw * .12); ez(u.lArm.rotation, 'y', 0); ez(u.lArm.rotation, 'z', .12);
+    ez(u.torso.rotation, 'x', -.08); ez(u.torso.rotation, 'y', 0); u.torso.rotation.z = 0; ez(u.head.rotation, 'y', 0); u.head.rotation.x = .25;
+    u.hip.position.y = Math.abs(Math.cos(ph)) * .035;
+  } else if (pose === 'pick') {
+    const bend = Math.sin(Math.min(1, stanS.t / 1.1) * Math.PI);
+    ez(u.torso.rotation, 'x', -1.05 * bend, .3); ez(u.rArm.rotation, 'x', .35 + bend * .25, .3); ez(u.rArm.rotation, 'z', -.05); ez(u.lArm.rotation, 'x', .3 * bend, .3);
+    ez(u.lLeg.rotation, 'x', -.2 * bend, .3); ez(u.rLeg.rotation, 'x', -.2 * bend, .3); u.hip.position.y = -.06 * bend; ez(u.head.rotation, 'y', 0); u.head.rotation.x = .2;
+  } else { ez(u.lLeg.rotation, 'x', 0); ez(u.rLeg.rotation, 'x', 0); ez(u.torso.rotation, 'x', 0); }
+  stanLineT -= dt;
+  if (stanLineT <= 0) { stanLineT = rnd(2.5, 4);
+    if (stanS.mode === 'host') { stanLine = (stanLine + 1 + ri(0, STAN_LINES.length - 1)) % STAN_LINES.length; $('stanTag').innerHTML = `Stanley・點我拿袋子<br>「${STAN_LINES[stanLine]}」`; }
+    else { const line = stanS.mode === 'nag' ? pick(['你腳下還有一個！', '不要看我，看地上！', '那邊！那邊！']) : Math.random() < .35 ? `我撿第 ${stanS.total} 個了！` : pick(ROAM_LINES); $('stanTag').innerHTML = `Stanley・撿寶特瓶中<br>「${line}」`; } }
 }
 stanley.traverse(o => { o.userData.stanley = true; }); pickables.push(stanley);
 { const s = new THREE.Group(); s.position.set(5.5, 0, 20); s.add(M(new THREE.CylinderGeometry(.04, .04, 1.4, 8), col(0x6b5a45), 0, .7));
@@ -673,7 +771,6 @@ const tweens = [];
 const ease = t => t * t * (3 - 2 * t);
 function tween(dur, fn) { return new Promise(r => tweens.push({ t: 0, dur, fn, r })); }
 function runTweens(dt) { for (let i = tweens.length - 1; i >= 0; i--) { const w = tweens[i]; w.t += dt; const k = Math.min(1, w.t / w.dur); w.fn(ease(k)); if (k >= 1) { tweens.splice(i, 1); w.r(); } } }
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ================== 介面 ==================
 let seaWarnAt = 0;
@@ -681,7 +778,8 @@ function toast(s) { const t = $('toast'); t.classList.remove('warn'); t.textCont
 function sheet(title, body, opts) {
   $('shT').textContent = title; $('shB').textContent = body || ''; $('shB').style.display = body ? '' : 'none';
   const o = $('shO'); o.innerHTML = '';
-  opts.forEach(x => { const b = document.createElement('button'); b.textContent = x[0]; b.onclick = () => { $('sheet').classList.remove('on'); x[1] && x[1](); }; o.appendChild(b); });
+  let done = false;
+  opts.forEach(x => { const b = document.createElement('button'); b.textContent = x[0]; b.onclick = () => { if (done) return; done = true; b.classList.add('picked'); setTimeout(() => { $('sheet').classList.remove('on'); x[1] && x[1](); }, 170); }; o.appendChild(b); });
   $('sheet').classList.add('on');
 }
 function drawHUD() {
@@ -690,7 +788,7 @@ function drawHUD() {
   const box = $('bags'); box.innerHTML = ''; box.classList.toggle('many', S.bags.length > 3);
   if (!S.bags.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = S.dragged.length ? `拖著 ${S.dragged.length} 件大型垃圾` : '身上沒有袋子'; box.appendChild(d); return; }
   S.bags.forEach(b => {
-    const full = b.n >= cap(b), btn = document.createElement('button');
+    const full = b.n >= cap(b), btn = document.createElement('button'); if (b.isNew) { btn.classList.add('new'); b.isNew = false; }
     btn.className = b.tied ? 'tied' : full ? 'full' : '';
     btn.innerHTML = `${bagName(b)}　${b.n}/${cap(b)}<small>${b.tied ? '已綁好，走回集合點' : full ? '滿了！點這裡綁袋' : '點這裡綁袋'}</small>`;
     btn.onclick = () => tieAsk(b); box.appendChild(btn);
@@ -782,11 +880,12 @@ function tieAsk(b) {
   sheet('綁袋', `把「${bagName(b)}」（${b.n}/${cap(b)}）綁起來嗎？綁好就不能再裝。`, [['綁起來', () => tieBag(b)], ['先不要']]);
 }
 function takeBag() {
-  if (flat(S.pos, stanley.position) > GATHER_R) return toast('走到 Stanley 旁邊再跟他拿袋子');
+  if (flat(S.pos, stanley.position) > GATHER_R && flat(S.pos, GATHER) > GATHER_R) return toast('走到集合點的袋子堆，或 Stanley 旁邊拿袋子');
   if (S.bags.length >= MAX_BAGS) return toast(`Stanley：一次最多拿 ${MAX_BAGS} 個袋子喔！`);
-  const add = (size, t) => { S.bags.push({ size, t, n: 0, tied: false }); drawHUD(); if (S.bags.length < MAX_BAGS) takeBag(); else toast(`拿了 ${MAX_BAGS} 個袋子，出發撿垃圾！`); };
-  const opts = [['76升大袋・寶特瓶', () => add(76, 'pet')], ['76升大袋・一般垃圾', () => add(76, 'gen')], ['33升小袋・寶特瓶', () => add(33, 'pet')], ['33升小袋・一般垃圾', () => add(33, 'gen')]];
-  sheet('Stanley：要哪一種袋子？', `已經拿了 ${S.bags.length}/${MAX_BAGS} 個。只有寶特瓶回收，其他（含保麗龍）都放一般垃圾。\n全部拿同一種袋子，撿起來會自動裝袋。`,
+  const add = (size, t) => { S.bags.push({ size, t, n: 0, tied: false, isNew: true }); S.gotBags = true; drawHUD(); toast(`拿了 ${size}升・${BAGT[t]}（身上 ${S.bags.length}/${MAX_BAGS} 袋）`); if (S.bags.length < MAX_BAGS) takeBag(); else toast(`拿了 ${MAX_BAGS} 個袋子，出發撿垃圾！`); };
+  const have = (size, t) => { const n = S.bags.filter(b => b.size === size && b.t === t && !b.tied).length; return n ? `（已拿 ${n}）` : ''; };
+  const opts = [[76, 'pet', '76升大袋・寶特瓶'], [76, 'gen', '76升大袋・一般垃圾'], [33, 'pet', '33升小袋・寶特瓶'], [33, 'gen', '33升小袋・一般垃圾']].map(([z, t, n]) => [n + have(z, t), () => add(z, t)]);
+  sheet(stanS.mode === 'host' ? 'Stanley：要哪一種袋子？' : '要哪一種袋子？', `身上 ${S.bags.length}/${MAX_BAGS} 個。只有寶特瓶回收，其他（含保麗龍）都放一般垃圾。\n全部拿同一種袋子，撿起來會自動裝袋。`,
     opts.concat([[S.bags.length ? '好了，出發' : '先不用']]));
 }
 function flyTo(obj, dest, dur = .8) { const a = obj.position.clone(); return tween(dur, k => { obj.position.lerpVectors(a, dest, k); obj.position.y += Math.sin(k * Math.PI) * 1.2; }); }
@@ -814,7 +913,7 @@ function tap(x, y) {
   const hits = ray.intersectObjects(pickables.concat([ground]), true);
   if (!hits.length) return;
   const h = hits[0];
-  if (h.object.userData.stanley) return takeBag();
+  if (h.object.userData.stanley || h.object.userData.bagStack) return takeBag();
   let it = h.object.userData.item;
   if (!it) { let bd = .7; for (const x of items) { const d = flat(x.g.position, h.point); if (d < bd) { bd = d; it = x; } } }
   if (!it) return;
@@ -855,7 +954,8 @@ function animCrew(now) { selfieCrew.forEach(p => { const u = p.userData, t = now
   u.head.rotation.z = Math.sin(t * 2) * .08; }); }
 $('selfieBtn').onclick = () => {
   $('summary').classList.remove('on'); $('hud').style.display = 'none'; $('selfie').classList.add('on');
-  saved = { pos: S.pos.clone(), yaw: S.yaw, pitch: S.pitch, h: S.camH };
+  saved = { pos: S.pos.clone(), yaw: S.yaw, pitch: S.pitch, h: S.camH, st: stanley.position.clone(), sr: stanley.rotation.y };
+  stanley.position.copy(STAN_POS0); stanley.rotation.y = 0;
   if (!avatar) {
     avatar = new THREE.Group(); world.add(avatar);
     const crew = [ // 相對垃圾山的 x, z；外觀；姿勢。中間留給垃圾山，Stanley 本人站在左邊
@@ -881,8 +981,22 @@ $('selfieBtn').onclick = () => {
   S.pos.set(PILE.x - .3, 0, PILE.z - 6.8); S.camH = 1.5; S.yaw = yawTo(PILE.x - .3 - S.pos.x, PILE.z - S.pos.z); S.pitch = 7;
   $('selfieText').innerHTML = `今天淨灘撿了 ${S.picked + S.big} 件・垃圾山 ${pileCount} 袋！` + (S.pack.length ? `<small>背包收藏：${packLine()}</small>` : '');
 };
-$('backBtn').onclick = () => { $('selfie').classList.remove('on'); $('hud').style.display = ''; avatar.visible = false; S.pos.copy(saved.pos); S.yaw = saved.yaw; S.pitch = saved.pitch; S.camH = saved.h; };
+$('backBtn').onclick = () => { $('selfie').classList.remove('on'); $('hud').style.display = ''; avatar.visible = false; S.pos.copy(saved.pos); S.yaw = saved.yaw; S.pitch = saved.pitch; S.camH = saved.h; stanley.position.copy(saved.st); stanley.rotation.y = saved.sr; };
 $('againBtn').onclick = () => location.reload();
+// 全螢幕：Android／電腦用瀏覽器全螢幕；iPhone 不支援，教玩家「加入主畫面」
+const fsEl = document.documentElement, fsReq = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+async function goFull() {
+  if (fsOn()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (fsReq) { try { await fsReq.call(fsEl, { navigationUI: 'hide' }); try { await screen.orientation.lock('landscape'); } catch (e) {} return; } catch (e) {} }
+  if (window.top !== window.self) return sheet('全螢幕', '在網站裡面沒辦法切換全螢幕。要開新分頁直接玩嗎？', [['開新分頁玩', () => open(location.href, '_blank')], ['先不要']]);
+  sheet('iPhone 全螢幕玩法', 'iPhone 的 Safari 不支援網頁全螢幕，但可以把遊戲加到主畫面：\n1. 按下方的「分享」按鈕\n2. 選「加入主畫面」\n3. 從主畫面的「淨灘遊戲」圖示打開，就是全螢幕', [['知道了']]);
+}
+const fsSync = () => { $('fsBtn').textContent = fsOn() ? '⛶ 離開全螢幕' : '⛶ 全螢幕'; resize(); };
+document.addEventListener('fullscreenchange', fsSync); document.addEventListener('webkitfullscreenchange', fsSync);
+$('fsBtn').onclick = goFull;
+if (standalone) $('fsBtn').style.display = 'none';
 const logoImg = new Image(); logoImg.src = 'tex/logo.png';
 let shotFile = null, shotURL = '';
 $('shotBtn').onclick = async () => {
@@ -909,7 +1023,7 @@ function downloadShot() { const a = document.createElement('a'); a.href = shotUR
 $('shotSave').onclick = downloadShot;
 $('shotShare').onclick = async () => { try { await navigator.share({ files: [shotFile], title: '淨灘自拍', text: '我在非魚之餘淨灘遊戲撿了好多垃圾！' }); } catch (e) { if (e.name !== 'AbortError') downloadShot(); } };
 $('shotClose').onclick = () => $('shot').classList.remove('on');
-$('startBtn').onclick = () => { $('help').classList.remove('on'); S.playing = true; S.startedAt = performance.now(); toast('先去找戴紅帽的 Stanley，點他領垃圾袋'); };
+$('startBtn').onclick = () => { if (matchMedia('(pointer: coarse)').matches && fsReq && !fsOn() && !standalone) goFull(); $('help').classList.remove('on'); S.playing = true; S.startedAt = performance.now(); toast('先去找戴紅帽的 Stanley，點他領垃圾袋'); };
 
 // ================== 操作 ==================
 const stick = { x: 0, y: 0 }, keys = {};
@@ -917,9 +1031,12 @@ addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup',
 const joy = $('joy'), knobEl = $('knob'); let joyId = null;
 function joyMove(e) { const r = joy.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - r.left - R, dy = e.clientY - r.top - R; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knobEl.style.transform = `translate(${dx}px,${dy}px)`; stick.x = dx / R; stick.y = -dy / R; }
 joy.addEventListener('pointerdown', e => { if (busy()) return; joyId = e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
-joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
+joy.addEventListener('pointermove', e => { if (e.pointerId !== joyId) return; if (e.pointerType === 'mouse' && e.buttons === 0) return joyEnd(e); joyMove(e); });
 const joyEnd = e => { if (e.pointerId === joyId) { joyId = null; stick.x = stick.y = 0; knobEl.style.transform = ''; } };
-joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd); joy.addEventListener('lostpointercapture', joyEnd);
+const releaseAll = () => { joyId = null; stick.x = stick.y = 0; knobEl.style.transform = ''; for (const k in keys) keys[k] = false; drag = null; };
+addEventListener('pointerup', e => { if (e.pointerId === joyId) joyEnd(e); }); addEventListener('blur', releaseAll); document.addEventListener('visibilitychange', releaseAll);
+document.addEventListener('mouseleave', releaseAll);
 const cv = $('c'); let drag = null;
 cv.addEventListener('pointerdown', e => { if (busy()) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false }; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => {
@@ -963,7 +1080,7 @@ function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   runTweens(dt);
   const selfie = $('selfie').classList.contains('on');
-  animStanley(now, dt); if (selfie) animCrew(now);
+  animStanley(now, dt, selfie || !S.playing); if (selfie) animCrew(now);
   if (!selfie) {
     let fy = Math.abs(stick.y) < .15 ? 0 : stick.y, tx = Math.abs(stick.x) < .15 ? 0 : stick.x;
     if (keys.KeyW || keys.ArrowUp) fy = 1; if (keys.KeyS || keys.ArrowDown) fy = -1; if (keys.KeyA || keys.ArrowLeft) tx = -1; if (keys.KeyD || keys.ArrowRight) tx = 1;
@@ -1009,10 +1126,10 @@ function loop(now) {
   project(aimed ? aimed.g.position.clone().add(V(0, .35, 0)) : tmp, $('aimTag'), showTags && !!aimed);
   if (aimed) $('aimTag').textContent = T[aimed.k].n + (flat(S.pos, aimed.g.position) > PICK_RANGE ? '（再走近一點）' : '');
   const dS = flat(S.pos, stanley.position);
-  const stOn = project(stanley.position.clone().add(V(0, 2.05, 0)), $('stanTag'), showTags && dS < 40);
-  const need = showTags && dS > 8 && (!S.bags.length || S.bags.some(b => b.tied) || S.dragged.length || !stOn);
+  project(stanley.position.clone().add(V(0, 2.05, 0)), $('stanTag'), showTags && dS < 40);
+  const dG = flat(S.pos, GATHER), need = showTags && dG > 8 && (!S.bags.length || S.bags.some(b => b.tied) || S.dragged.length);
   $('nav').style.display = need ? 'flex' : 'none';
-  if (need) { const ang = yawTo(stanley.position.x - S.pos.x, stanley.position.z - S.pos.z) - S.yaw; $('navArrow').style.transform = `rotate(${-ang}rad)`; $('navText').textContent = `集合點 ${Math.round(dS)} 公尺`; }
+  if (need) { const ang = yawTo(GATHER.x - S.pos.x, GATHER.z - S.pos.z) - S.yaw; $('navArrow').style.transform = `rotate(${-ang}rad)`; $('navText').textContent = `集合點 ${Math.round(dG)} 公尺`; }
 
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
