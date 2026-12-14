@@ -76,6 +76,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #selfie .hint{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(0,0,0,.45);color:#fff;font-size:13px;padding:4px 12px;border-radius:12px}
 #rot{position:fixed;left:50%;bottom:190px;transform:translateX(-50%);background:rgba(15,33,41,.85);color:#fff;font-size:13px;padding:5px 12px;border-radius:12px;display:none;pointer-events:none}
 @media (orientation:portrait){#rot{display:block}}
+#a2hs{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,20,26,.88);z-index:31;padding:12px}#a2hs.on{display:flex}#a2hs .in{background:#fff;border-radius:18px;max-width:520px;width:100%;max-height:94vh;overflow:auto;padding:16px 18px;color:#1d2b36}#a2hs h3{margin:0 0 6px;font-size:19px}#a2hs .why{margin:0 0 8px;font-size:14px;line-height:1.5}#a2hs ol{margin:0;padding:0;list-style:none;counter-reset:s}#a2hs li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #e5ecef;font-size:15px;line-height:1.45;counter-increment:s}#a2hs li::before{content:counter(s);flex:0 0 24px;height:24px;border-radius:50%;background:var(--sea);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}#a2hs .ic{flex:0 0 34px;height:34px;border-radius:9px;background:#eef3f5;display:flex;align-items:center;justify-content:center}#a2hs .note{font-size:13px;color:#8a4b12;background:#fff4e8;border-radius:10px;padding:8px 10px;margin:8px 0}#a2hs .row{display:flex;justify-content:flex-end}
 #shot{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,20,26,.88);z-index:30;padding:12px}#shot.on{display:flex}#shot .in{text-align:center;color:#fff;max-width:100%}#shot img{max-width:min(92vw,900px);max-height:68vh;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);-webkit-touch-callout:default}#shot p{margin:8px 0;font-size:14px}#shot .row{display:flex;gap:8px;justify-content:center}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--sea);color:#fff;font-weight:700;font-size:18px}
 </style>
@@ -120,6 +121,17 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <div class="hint">按「存成圖片」可以分享或存到手機</div>
   <div class="band"><div id="selfieText"></div><div class="row"><button class="go" id="shotBtn">📷 存成圖片</button><button id="backBtn">回到沙灘</button><button id="againBtn">重新開始</button></div></div>
 </div>
+<div id="a2hs"><div class="in">
+  <h3>📱 iPhone 全螢幕玩法</h3>
+  <p class="why">iPhone 的瀏覽器不讓網頁直接全螢幕，要先把遊戲「加入主畫面」，之後從主畫面的圖示打開，就是全螢幕。只要做一次。</p>
+  <ol>
+    <li><span class="ic"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></span><span id="a2hsStep1">按 Safari 的「分享」按鈕（通常在下方工具列；找不到就先點「⋯」更多，裡面有「分享」）</span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span>往下滑，點「加入主畫面」，再按右上角「加入」</li>
+    <li><span class="ic"><img src="tex/apple-touch-icon.png" alt="" width="26" height="26" style="border-radius:6px"></span>回到主畫面，點「淨灘遊戲」圖示開始玩，手機轉橫的</li>
+  </ol>
+  <p class="note" id="a2hsNote">要在遊戲網址 bbox0206.github.io/beach-game 這一頁做，不要在非魚之餘網站那一頁做，不然加到主畫面的會是網站，不是遊戲。</p>
+  <div class="row"><button class="go" id="a2hsOk">知道了</button></div>
+</div></div>
 <div id="shot"><div class="in"><img id="shotImg" alt="淨灘自拍"><p>手機也可以長按圖片，存到相簿</p><div class="row"><button class="go" id="shotShare">分享</button><button class="go" id="shotSave">下載圖片</button><button id="shotClose">關閉</button></div></div></div>
 <div id="load">沙灘準備中…</div>
 
@@ -1388,16 +1400,27 @@ $('againBtn').onclick = () => location.reload();
 const fsEl = document.documentElement, fsReq = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
 const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+const GAME_URL = 'https://bbox0206.github.io/beach-game/';
+const isIPhone = /iPhone|iPod/.test(navigator.userAgent), inFrame = window.top !== window.self;
+function showA2HS() {
+  if (/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) $('a2hsStep1').textContent = '按網址列右邊（或選單裡）的「分享」按鈕';
+  if (!location.hostname.endsWith('github.io')) $('a2hsNote').style.display = 'none';
+  $('a2hs').classList.add('on');
+}
+$('a2hsOk').onclick = () => $('a2hs').classList.remove('on');
 async function goFull() {
   if (fsOn()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
-  if (fsReq) { try { await fsReq.call(fsEl, { navigationUI: 'hide' }); try { await screen.orientation.lock('landscape'); } catch (e) {} return; } catch (e) {} }
-  if (window.top !== window.self) return sheet('全螢幕', '在網站裡面沒辦法切換全螢幕。要開新分頁直接玩嗎？', [['開新分頁玩', () => open(location.href, '_blank')], ['先不要']]);
-  sheet('iPhone 全螢幕玩法', 'iPhone 的 Safari 不支援網頁全螢幕，但可以把遊戲加到主畫面：\n1. 按下方的「分享」按鈕\n2. 選「加入主畫面」\n3. 從主畫面的「淨灘遊戲」圖示打開，就是全螢幕', [['知道了']]);
+  if (fsReq && !isIPhone) { try { await fsReq.call(fsEl, { navigationUI: 'hide' }); try { await screen.orientation.lock('landscape'); } catch (e) {} return; } catch (e) {} }
+  if (inFrame) return sheet('全螢幕', isIPhone ? '在非魚之餘網站裡面沒辦法全螢幕。先開遊戲自己的網頁，再照步驟加到主畫面。' : '在網站裡面沒辦法切換全螢幕。要開新分頁直接玩嗎？',
+    [[isIPhone ? '開遊戲網頁' : '開新分頁玩', () => open(GAME_URL + (isIPhone ? '?a2hs=1' : ''), '_blank')], ['先不要']]);
+  if (isIPhone || !fsReq) return showA2HS();
 }
-const fsSync = () => { $('fsBtn').textContent = fsOn() ? '⛶ 離開全螢幕' : '⛶ 全螢幕'; resize(); };
+const fsSync = () => { if (!isIPhone) $('fsBtn').textContent = fsOn() ? '⛶ 離開全螢幕' : '⛶ 全螢幕'; resize(); };
 document.addEventListener('fullscreenchange', fsSync); document.addEventListener('webkitfullscreenchange', fsSync);
 $('fsBtn').onclick = goFull;
 if (standalone) $('fsBtn').style.display = 'none';
+else if (isIPhone) $('fsBtn').textContent = '📱 全螢幕玩法';
+if (isIPhone && !standalone && !inFrame && /[?&]a2hs=1/.test(location.search)) showA2HS(); // 從網站「開遊戲網頁」過來就直接教
 const logoImg = new Image(); logoImg.src = 'tex/logo.png';
 let shotFile = null, shotURL = '';
 $('shotBtn').onclick = async () => {
@@ -1424,7 +1447,7 @@ function downloadShot() { const a = document.createElement('a'); a.href = shotUR
 $('shotSave').onclick = downloadShot;
 $('shotShare').onclick = async () => { try { await navigator.share({ files: [shotFile], title: '淨灘自拍', text: '我在非魚之餘淨灘遊戲撿了好多垃圾！' }); } catch (e) { if (e.name !== 'AbortError') downloadShot(); } };
 $('shotClose').onclick = () => $('shot').classList.remove('on');
-$('startBtn').onclick = () => { if (matchMedia('(pointer: coarse)').matches && fsReq && !fsOn() && !standalone) goFull(); $('help').classList.remove('on'); S.playing = true; S.startedAt = performance.now(); toast('先去找戴紅帽的 Stanley，點他領垃圾袋'); };
+$('startBtn').onclick = () => { if (matchMedia('(pointer: coarse)').matches && fsReq && !isIPhone && !fsOn() && !standalone) goFull(); $('help').classList.remove('on'); S.playing = true; S.startedAt = performance.now(); toast('先去找戴紅帽的 Stanley，點他領垃圾袋'); };
 
 // ================== 操作 ==================
 const stick = { x: 0, y: 0 }, keys = {};

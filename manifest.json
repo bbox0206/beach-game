@@ -3,12 +3,24 @@
   "short_name": "淨灘遊戲",
   "start_url": "./",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "landscape",
   "background_color": "#0b6e8a",
   "theme_color": "#0b6e8a",
   "icons": [
-    { "src": "tex/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "tex/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "tex/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "tex/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "display_override": [
+    "fullscreen",
+    "standalone"
   ]
 }
