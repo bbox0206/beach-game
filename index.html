@@ -36,7 +36,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(15,33,41,.92);color:#fff;padding:10px 18px;border-radius:16px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;max-width:86vw;text-align:center}
 #toast.on{opacity:1}#toast.warn{background:rgba(200,30,40,.95);font-size:18px}
 .tag{position:fixed;transform:translate(-50%,-100%);background:rgba(15,33,41,.85);color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:12px;pointer-events:none;white-space:nowrap;display:none}
-#stanTag{background:var(--red)}
+#stanTag{background:var(--red);text-align:center;line-height:1.35}
 #joy{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.55);touch-action:none}
 #joy span{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:12px;font-weight:700;color:rgba(255,255,255,.9);pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:none}
@@ -67,6 +67,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #selfie .hint{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(0,0,0,.45);color:#fff;font-size:13px;padding:4px 12px;border-radius:12px}
 #rot{position:fixed;left:50%;bottom:190px;transform:translateX(-50%);background:rgba(15,33,41,.85);color:#fff;font-size:13px;padding:5px 12px;border-radius:12px;display:none;pointer-events:none}
 @media (orientation:portrait){#rot{display:block}}
+#shot{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,20,26,.88);z-index:30;padding:12px}#shot.on{display:flex}#shot .in{text-align:center;color:#fff;max-width:100%}#shot img{max-width:min(92vw,900px);max-height:68vh;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);-webkit-touch-callout:default}#shot p{margin:8px 0;font-size:14px}#shot .row{display:flex;gap:8px;justify-content:center}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--sea);color:#fff;font-weight:700;font-size:18px}
 </style>
 <canvas id="c"></canvas>
@@ -105,9 +106,10 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <div class="row"><button class="go" id="selfieBtn">和垃圾山自拍</button><button id="contBtn">繼續撿</button></div>
 </div></div>
 <div id="selfie">
-  <div class="hint">用手機截圖就能保存這張照片</div>
-  <div class="band"><div id="selfieText"></div><div class="row"><button id="backBtn">回到沙灘</button><button class="go" id="againBtn">重新開始</button></div></div>
+  <div class="hint">按「存成圖片」可以分享或存到手機</div>
+  <div class="band"><div id="selfieText"></div><div class="row"><button class="go" id="shotBtn">📷 存成圖片</button><button id="backBtn">回到沙灘</button><button id="againBtn">重新開始</button></div></div>
 </div>
+<div id="shot"><div class="in"><img id="shotImg" alt="淨灘自拍"><p>手機也可以長按圖片，存到相簿</p><div class="row"><button class="go" id="shotShare">分享</button><button class="go" id="shotSave">下載圖片</button><button id="shotClose">關閉</button></div></div></div>
 <div id="load">沙灘準備中…</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -514,20 +516,47 @@ spawn('fish', rnd(-20, 20), rnd(-9, -5)); spawn('turtle', rnd(-25, 25), rnd(-2, 
 // ================== 集合點：Stanley、牌子、垃圾山、樹 ==================
 const GATHER = new THREE.Vector3(8, 0, 20), PILE = new THREE.Vector3(10.5, 0, 21.5), SHADE = new THREE.Vector3(-6, 0, 24);
 const stanley = new THREE.Group(); stanley.position.set(7.2, 0, 18.8); world.add(stanley);
-{
-  const shirt = col(0xf7f7f5), pants = col(0xc2b59b), skin = col(0xd9a77f), red = glossy(0xe63946);
-  const body = M(new THREE.CylinderGeometry(.19, .17, .62, 14), shirt, 0, 1.05); stanley.add(body);
-  stanley.add(M(new THREE.CylinderGeometry(.075, .07, .75, 10), pants, -.09, .38)); stanley.add(M(new THREE.CylinderGeometry(.075, .07, .75, 10), pants, .09, .38));
-  stanley.add(M(new THREE.SphereGeometry(.13, 16, 12), skin, 0, 1.52));
-  stanley.add(M(new THREE.SphereGeometry(.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), red, 0, 1.56));
-  stanley.add(M(new THREE.BoxGeometry(.2, .015, .14), red, 0, 1.565, -.15));
-  stanley.add(M(new THREE.SphereGeometry(.012, 6, 6), col(0x222222), .045, 1.53, -.12)); stanley.add(M(new THREE.SphereGeometry(.012, 6, 6), col(0x222222), -.045, 1.53, -.12));
-  stanley.add(M(new THREE.CylinderGeometry(.055, .05, .55, 8), shirt, .26, 1.05, -.18, -1.0, 0, 0));
-  stanley.add(M(new THREE.CylinderGeometry(.055, .05, .55, 8), shirt, -.25, 1.0, 0, 0, 0, .15));
-  stanley.add(M(new THREE.BoxGeometry(.3, .05, .2), col(0xf2f2ef), .27, .95, -.42));
-  stanley.add(M(new THREE.BoxGeometry(.55, .28, .42), col(0xf2f2ef), -.5, .14, .2));
-  stanley.traverse(o => { o.userData.stanley = true; }); pickables.push(stanley);
+// 人物產生器（Stanley、自拍夥伴共用）。臉朝 -z
+function makePerson(o = {}) {
+  const g = new THREE.Group(), shirt = col(o.shirt ?? 0xf7f7f5), skin = col(o.skin ?? 0xd9a77f), pants = col(o.pants ?? 0x3a4a5a);
+  const hip = new THREE.Group(); g.add(hip);
+  hip.add(M(new THREE.CylinderGeometry(.075, .07, .75, 10), pants, -.09, .38)); hip.add(M(new THREE.CylinderGeometry(.075, .07, .75, 10), pants, .09, .38));
+  const torso = new THREE.Group(); torso.position.y = .75; hip.add(torso);
+  torso.add(M(new THREE.CylinderGeometry(.19, .17, .62, 14), shirt, 0, .3));
+  const head = new THREE.Group(); head.position.y = .77; torso.add(head);
+  head.add(M(new THREE.SphereGeometry(.13, 16, 12), skin));
+  const eye = col(0x222222); head.add(M(new THREE.SphereGeometry(.014, 6, 6), eye, .045, .01, -.12)); head.add(M(new THREE.SphereGeometry(.014, 6, 6), eye, -.045, .01, -.12));
+  if (o.mouth !== false) head.add(M(new THREE.TorusGeometry(.03, .007, 6, 10, Math.PI), col(0x7a2e2e), 0, -.045, -.122, 0, 0, Math.PI));
+  const hc = o.hatColor ?? 0xe63946;
+  if (o.hat === 'cap') { const r = glossy(hc); head.add(M(new THREE.SphereGeometry(.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), r, 0, .04)); head.add(M(new THREE.BoxGeometry(.2, .015, .14), r, 0, .045, -.15)); }
+  else if (o.hat === 'sun') { const r = col(hc); head.add(M(new THREE.CylinderGeometry(.25, .25, .015, 20), r, 0, .09)); head.add(M(new THREE.CylinderGeometry(.13, .14, .1, 16), r, 0, .14)); }
+  else if (o.hat === 'bucket') { const r = col(hc); head.add(M(new THREE.CylinderGeometry(.13, .19, .12, 16), r, 0, .1)); }
+  else head.add(M(new THREE.SphereGeometry(.135, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), col(o.hair ?? 0x1e1a18), 0, .02, .01));
+  const arm = side => { const pv = new THREE.Group(); pv.rotation.order = 'YXZ'; pv.position.set(side * .23, .56, 0); torso.add(pv);
+    pv.add(M(new THREE.CylinderGeometry(.055, .05, .55, 8), shirt, 0, -.27)); pv.add(M(new THREE.SphereGeometry(.055, 8, 6), skin, 0, -.57));
+    const f = M(new THREE.CylinderGeometry(.014, .014, .1, 6), skin, 0, -.64); f.visible = false; pv.add(f); pv.userData.finger = f; return pv; };
+  g.userData = { hip, torso, head, rArm: arm(1), lArm: arm(-1) };
+  g.scale.setScalar(o.scale ?? 1); return g;
 }
+const SP = makePerson({ shirt: 0xf7f7f5, pants: 0xc2b59b, hat: 'cap', hatColor: 0xe63946 }); stanley.add(SP);
+SP.userData.rArm.userData.finger.visible = SP.userData.lArm.userData.finger.visible = true;
+stanley.add(M(new THREE.BoxGeometry(.55, .28, .42), col(0xf2f2ef), -.6, .14, .25)); // 一疊袋子
+const STAN_LINES = ['那邊！那邊！', '你腳下還有一個！', '寶特瓶分開裝喔！', '那根吸管你沒看到嗎？', '快來拿袋子！', '不要看我，看地上！', '再撿一個就好…再一個！', '那個不是石頭，是保麗龍！'];
+let stanAim = { t: 0, yaw: 0, pitch: 1.5, both: false, side: 1 }, stanLine = 0, stanLineT = 0;
+function animStanley(now, dt) {
+  const u = SP.userData;
+  stanAim.t -= dt;
+  if (stanAim.t <= 0) { stanAim = { t: rnd(.45, 1.3), yaw: rnd(-1.1, 1.1), pitch: rnd(1.0, 1.75), both: Math.random() < .2, side: Math.random() < .3 ? -1 : 1 }; }
+  const poke = Math.sin(now / 55) * .18 * (Math.sin(now / 400) > -.3 ? 1 : 0); // 戳戳戳
+  const k = 1 - Math.exp(-14 * dt);
+  const point = (a, on) => { a.rotation.x += ((on ? stanAim.pitch + poke : .1) - a.rotation.x) * k; a.rotation.y += ((on ? stanAim.yaw * .7 : 0) - a.rotation.y) * k; a.rotation.z += ((on ? 0 : -.15 * Math.sign(a.position.x)) - a.rotation.z) * k; };
+  point(u.rArm, stanAim.side === 1 || stanAim.both); point(u.lArm, stanAim.side === -1 || stanAim.both);
+  u.head.rotation.y += (stanAim.yaw * .6 - u.head.rotation.y) * k; u.head.rotation.x = Math.sin(now / 90) * .05;
+  u.torso.rotation.y += (stanAim.yaw * .25 - u.torso.rotation.y) * k; u.torso.rotation.z = Math.sin(now / 160) * .04;
+  u.hip.position.y = Math.abs(Math.sin(now / 160)) * .04; // 激動得一直跳
+  stanLineT -= dt; if (stanLineT <= 0) { stanLineT = rnd(2.5, 4); stanLine = (stanLine + 1 + ri(0, STAN_LINES.length - 1)) % STAN_LINES.length; $('stanTag').innerHTML = `Stanley・點我拿袋子<br>「${STAN_LINES[stanLine]}」`; }
+}
+stanley.traverse(o => { o.userData.stanley = true; }); pickables.push(stanley);
 { const s = new THREE.Group(); s.position.set(5.5, 0, 20); s.add(M(new THREE.CylinderGeometry(.04, .04, 1.4, 8), col(0x6b5a45), 0, .7));
   s.add(M(new THREE.BoxGeometry(1.1, .75, .04), mat('sign', { map: canvasTex('sign', 256, 176, (g, w, h) => { g.fillStyle = '#c9a46b'; g.fillRect(0, 0, w, h); g.fillStyle = '#3b2a17'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.fillText('淨灘', w / 2, 72); g.fillText('集合點', w / 2, 132); }) }), 0, 1.45, -.03)); world.add(s); }
 world.add(M(new THREE.CylinderGeometry(.3, .4, 3, 10), col(0x6b4e31), SHADE.x, 1.5, SHADE.z));
@@ -752,26 +781,68 @@ $('endBtn').onclick = () => {
 $('contBtn').onclick = () => $('summary').classList.remove('on');
 
 // 自拍
-let avatar = null, saved = null;
+let avatar = null, saved = null, selfieCrew = [];
+function animCrew(now) { selfieCrew.forEach(p => { const u = p.userData, t = now / 1000 + u.ph;
+  u.hip.position.y = Math.max(0, Math.sin(t * 5)) * .05;
+  if (u.pose === 'wave') u.rArm.rotation.set(0, 0, 2.6 + Math.sin(t * 9) * .4);
+  if (u.pose === 'point') u.rArm.rotation.x = 1.6 + Math.sin(t * 18) * .15;
+  u.head.rotation.z = Math.sin(t * 2) * .08; }); }
 $('selfieBtn').onclick = () => {
   $('summary').classList.remove('on'); $('hud').style.display = 'none'; $('selfie').classList.add('on');
   saved = { pos: S.pos.clone(), yaw: S.yaw, pitch: S.pitch, h: S.camH };
   if (!avatar) {
-    avatar = new THREE.Group(); const blue = col(0x1d4ed8), skin = col(0xe0b48c), hat = col(0xe9c46a);
-    avatar.add(M(new THREE.CylinderGeometry(.2, .18, .64, 14), blue, 0, 1.05));
-    avatar.add(M(new THREE.CylinderGeometry(.075, .07, .75, 10), col(0x3a4a5a), -.09, .38)); avatar.add(M(new THREE.CylinderGeometry(.075, .07, .75, 10), col(0x3a4a5a), .09, .38));
-    avatar.add(M(new THREE.SphereGeometry(.13, 16, 12), skin, 0, 1.53));
-    avatar.add(M(new THREE.CylinderGeometry(.24, .24, .015, 20), hat, 0, 1.62)); avatar.add(M(new THREE.CylinderGeometry(.13, .14, .1, 16), hat, 0, 1.68));
-    avatar.add(M(new THREE.CylinderGeometry(.05, .05, .55, 8), blue, .32, 1.5, 0, 0, 0, -.5)); avatar.add(M(new THREE.SphereGeometry(.05, 8, 6), glossy(0xf2c230), .45, 1.74, 0));
-    avatar.add(M(new THREE.CylinderGeometry(.05, .05, .55, 8), blue, -.27, 1.0, 0, 0, 0, .2));
-    avatar.position.set(PILE.x - 1.6, 0, PILE.z - 2.3); world.add(avatar);
+    avatar = new THREE.Group(); world.add(avatar);
+    const crew = [ // 相對垃圾山的 x, z；外觀；姿勢。中間留給垃圾山，Stanley 本人站在左邊
+      [-1.9, -3.2, { shirt: 0x1d4ed8, hat: 'sun', hatColor: 0xe9c46a, skin: 0xe0b48c }, 'phone'],   // 玩家
+      [-2.4, -1.7, { shirt: 0x2a9d4b, hat: 'bucket', hatColor: 0xf4f1de, skin: 0xc68a5e }, 'peace'],
+      [-4.4, -2.1, { shirt: 0x8e7dbe, hat: 'cap', hatColor: 0x264653, skin: 0xd9a77f, scale: 1.05 }, 'thumbs'],
+      [-4.0, -.8, { shirt: 0xe9c46a, hair: 0x111111, skin: 0xe8b894, scale: .9 }, 'wave'],
+      [1.9, -2.6, { shirt: 0xff6b35, hair: 0x2b2018, skin: 0xf0c8a0, scale: .94 }, 'wave'],
+      [3.0, -1.8, { shirt: 0x2b9eb3, hat: 'sun', hatColor: 0xf2e8cf, skin: 0xb07850 }, 'peace'],
+      [3.6, -2.9, { shirt: 0x6b705c, hat: 'bucket', hatColor: 0x3a5a40, skin: 0xd09a70, scale: 1.08 }, 'bag'],
+      [2.5, -.7, { shirt: 0xd62828, hair: 0x3b2a20, skin: 0xe0b48c, scale: .97 }, 'thumbs'],
+    ];
+    const cam = V(PILE.x, 0, PILE.z - 6.8);
+    selfieCrew = crew.map(([x, z, look, pose]) => { const p = makePerson(look), u = p.userData; p.position.set(PILE.x + x, 0, PILE.z + z); p.rotation.y = yawTo(cam.x - p.position.x, cam.z - p.position.z) + rnd(-.15, .15);
+      u.pose = pose; u.ph = rnd(0, 6);
+      if (pose === 'point') { u.rArm.userData.finger.visible = true; u.rArm.rotation.set(1.6, -.9, 0); }
+      if (pose === 'phone') { u.rArm.rotation.set(2.6, 0, -.3); u.rArm.add(M(new THREE.BoxGeometry(.08, .015, .15), col(0x222222), 0, -.6, 0)); }
+      if (pose === 'peace' || pose === 'thumbs') { u.rArm.rotation.set(0, 0, 2.7); u.rArm.add(M(new THREE.BoxGeometry(.03, .1, .03), col(look.skin ?? 0xd9a77f), 0, -.66)); }
+      if (pose === 'bag') { u.lArm.add(M(new THREE.SphereGeometry(.2, 10, 8), mat('selfiebag', { color: 0x222222, roughness: .5 }), 0, -.75)); u.rArm.rotation.set(0, 0, 2.5); }
+      avatar.add(p); return p; });
   }
   avatar.visible = true;
-  S.pos.set(PILE.x - 2, 0, PILE.z - 8); S.camH = 1.5; S.yaw = yawTo(PILE.x - 1 - S.pos.x, PILE.z - S.pos.z); S.pitch = 4;
+  S.pos.set(PILE.x - .3, 0, PILE.z - 6.8); S.camH = 1.5; S.yaw = yawTo(PILE.x - .3 - S.pos.x, PILE.z - S.pos.z); S.pitch = 7;
   $('selfieText').innerHTML = `今天淨灘撿了 ${S.picked + S.big} 件・垃圾山 ${pileCount} 袋！` + (S.pack.length ? `<small>背包收藏：${packLine()}</small>` : '');
 };
 $('backBtn').onclick = () => { $('selfie').classList.remove('on'); $('hud').style.display = ''; avatar.visible = false; S.pos.copy(saved.pos); S.yaw = saved.yaw; S.pitch = saved.pitch; S.camH = saved.h; };
 $('againBtn').onclick = () => location.reload();
+const logoImg = new Image(); logoImg.src = 'tex/logo.png';
+let shotFile = null, shotURL = '';
+$('shotBtn').onclick = async () => {
+  const c = $('c'), pr = renderer.getPixelRatio(), want = Math.min(2, 2400 / innerWidth);
+  renderer.setPixelRatio(Math.max(pr, want)); resize(); renderer.render(scene, camera);
+  const W = c.width, H = c.height, o = document.createElement('canvas'); o.width = W; o.height = H; const g = o.getContext('2d');
+  g.drawImage(c, 0, 0); renderer.setPixelRatio(pr); resize();
+  try { await document.fonts.ready; } catch (e) {}
+  const u = Math.min(W, H) / 100, F = "'Noto Sans TC', sans-serif";
+  const gr = g.createLinearGradient(0, H * .62, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.72)'); g.fillStyle = gr; g.fillRect(0, H * .62, W, H * .38);
+  g.fillStyle = '#fff'; g.textBaseline = 'alphabetic';
+  g.font = `900 ${6.2 * u}px ${F}`; g.fillText(`今天淨灘撿了 ${S.picked + S.big} 件・垃圾山 ${pileCount} 袋！`, 4 * u, H - (S.pack.length ? 13 : 9) * u, W - 8 * u);
+  if (S.pack.length) { g.font = `500 ${3.4 * u}px ${F}`; g.fillText(`背包收藏：${packLine()}`, 4 * u, H - 8 * u, W - 8 * u); }
+  g.font = `700 ${2.8 * u}px ${F}`; g.globalAlpha = .9; g.fillText('非魚之餘 Diaspora Unwasted・淨灘遊戲 bbox0206.github.io/beach-game', 4 * u, H - 3.5 * u, W - 8 * u); g.globalAlpha = 1;
+  if (logoImg.complete && logoImg.naturalWidth) { const L = 17 * u, m = 3 * u; g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 2 * u; g.drawImage(logoImg, W - L - m, m, L, L); g.restore(); }
+  const blob = await new Promise(r => o.toBlob(r, 'image/jpeg', .9));
+  if (shotURL) URL.revokeObjectURL(shotURL); shotURL = URL.createObjectURL(blob);
+  shotFile = new File([blob], `beach-cleanup-selfie-${new Date().toISOString().slice(0, 10)}.jpg`, { type: 'image/jpeg' });
+  $('shotImg').src = shotURL;
+  $('shotShare').style.display = navigator.canShare && navigator.canShare({ files: [shotFile] }) ? '' : 'none';
+  $('shot').classList.add('on');
+};
+function downloadShot() { const a = document.createElement('a'); a.href = shotURL; a.download = shotFile.name; document.body.appendChild(a); a.click(); a.remove(); }
+$('shotSave').onclick = downloadShot;
+$('shotShare').onclick = async () => { try { await navigator.share({ files: [shotFile], title: '淨灘自拍', text: '我在非魚之餘淨灘遊戲撿了好多垃圾！' }); } catch (e) { if (e.name !== 'AbortError') downloadShot(); } };
+$('shotClose').onclick = () => $('shot').classList.remove('on');
 $('startBtn').onclick = () => { $('help').classList.remove('on'); S.playing = true; S.startedAt = performance.now(); toast('先去找戴紅帽的 Stanley，點他領垃圾袋'); };
 
 // ================== 操作 ==================
@@ -825,6 +896,7 @@ function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   runTweens(dt);
   const selfie = $('selfie').classList.contains('on');
+  animStanley(now, dt); if (selfie) animCrew(now);
   if (!selfie) {
     let fy = Math.abs(stick.y) < .15 ? 0 : stick.y, tx = Math.abs(stick.x) < .15 ? 0 : stick.x;
     if (keys.KeyW || keys.ArrowUp) fy = 1; if (keys.KeyS || keys.ArrowDown) fy = -1; if (keys.KeyA || keys.ArrowLeft) tx = -1; if (keys.KeyD || keys.ArrowRight) tx = 1;
