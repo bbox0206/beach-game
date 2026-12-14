@@ -44,6 +44,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(15,33,41,.92);color:#fff;padding:10px 18px;border-radius:16px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;max-width:86vw;text-align:center}
 #toast.on{opacity:1}#toast.warn{background:rgba(200,30,40,.95);font-size:18px}
 .tag{position:fixed;transform:translate(-50%,-100%);background:rgba(15,33,41,.85);color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:12px;pointer-events:none;white-space:nowrap;display:none}
+#bagTag{background:var(--acc);font-size:15px;animation:bagPulse 1.2s ease-in-out infinite}@keyframes bagPulse{50%{transform:translate(-50%,-100%) scale(1.08)}}
 #stanTag{background:var(--red);text-align:center;line-height:1.35}
 #joy{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.55);touch-action:none}
 #joy span{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:12px;font-weight:700;color:rgba(255,255,255,.9);pointer-events:none}
@@ -92,6 +93,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 </div>
 <div class="tag" id="aimTag"></div>
 <div class="tag" id="stanTag">Stanley・發袋子</div>
+<div class="tag" id="bagTag">🛍 垃圾袋在這裡・點袋子堆自己拿</div>
 <div id="sheet"><div class="box"><h2 id="shT"></h2><p id="shB"></p><div class="opts" id="shO"></div></div></div>
 <div class="full-panel" id="help"><div class="in">
   <h1>淨灘遊戲</h1>
@@ -914,7 +916,13 @@ SP.userData.rArm.userData.finger.visible = SP.userData.lArm.userData.finger.visi
 // 集合點的袋子堆（Stanley 去撿寶特瓶後，玩家自己來這裡拿袋子）
 const bagStack = new THREE.Group(); bagStack.position.set(STAN_POS0.x - .9, 0, STAN_POS0.z + .4); world.add(bagStack);
 for (let i = 0; i < 6; i++) bagStack.add(M(new THREE.BoxGeometry(.5, .045, .36), col(i % 2 ? 0xeef0ee : 0xdfe4e2), rnd(-.03, .03), .025 + i * .047, rnd(-.03, .03), 0, rnd(-.12, .12), 0));
+// 袋子堆的告示牌＋（Stanley 離開後）會上下跳的橘色箭頭
+{ const sg = new THREE.Group(); sg.position.set(.42, 0, .1); bagStack.add(sg); sg.add(M(new THREE.CylinderGeometry(.018, .018, .75, 6), col(0x7a5a3a), 0, .375));
+  sg.add(M(new THREE.BoxGeometry(.42, .22, .02), mat('bagSign', { map: canvasTex('bagSignT', 256, 128, (g, w, h) => { g.fillStyle = '#ff8c42'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = "900 54px 'Noto Sans TC',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('垃圾袋', w / 2, h * .38); g.font = "700 30px 'Noto Sans TC',sans-serif"; g.fillText('自己拿', w / 2, h * .78); }), roughness: .6 }), 0, .8, 0, 0, Math.PI, 0)); }
 bagStack.traverse(o => { o.userData.bagStack = true; }); pickables.push(bagStack);
+const bagArrow = new THREE.Group(); bagArrow.visible = false; bagStack.add(bagArrow);
+bagArrow.add(M(new THREE.ConeGeometry(.16, .3, 4), mat('arrowOrange', { color: 0xff7a1a, emissive: 0xff5a00, emissiveIntensity: .6, roughness: .4 }), 0, 0, 0, Math.PI, 0, 0));
+bagArrow.add(M(new THREE.BoxGeometry(.1, .25, .1), mat('arrowOrange', {}), 0, .27, 0));
 // Stanley 手上的寶特瓶袋
 const stanBag = new THREE.Group(); SP.userData.lArm.add(stanBag); stanBag.position.set(0, -.78, 0); stanBag.visible = false;
 stanBag.add(M(new THREE.SphereGeometry(.2, 12, 10), mat('stanbag', { color: 0xf4f6f6, transparent: true, opacity: .8, roughness: .4 }), 0, -.05, 0));
@@ -1001,22 +1009,107 @@ function addPileBag(big = true) {
 }
 for (let i = 0; i < 4; i++) addPileBag();
 
-// ================== 手 ==================
+// ================== 手（戴手套＋袖套）==================
+// 手套：手背藍色幾何花紋、手掌和指尖是黑色防滑膠；袖套：深色針織，有縫線和鬆緊口
+const gloveTex = canvasTex('gloveTri', 256, 256, (g, w, h) => {
+  const blues = ['#1f3f7a', '#2b5aa8', '#3d78c7', '#16305e', '#5b8fd6', '#24468a'];
+  for (let y = 0; y < h; y += 32) for (let x = -32; x < w + 32; x += 32) { const o = (y / 32) % 2 ? 16 : 0;
+    g.fillStyle = pick(blues); g.beginPath(); g.moveTo(x + o, y); g.lineTo(x + o + 32, y); g.lineTo(x + o + 16, y + 32); g.fill();
+    g.fillStyle = pick(blues); g.beginPath(); g.moveTo(x + o + 16, y + 32); g.lineTo(x + o + 48, y + 32); g.lineTo(x + o + 32, y); g.fill(); }
+  g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1; for (let i = 0; i < 300; i++) { const x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd(-3, 3), y + rnd(-3, 3)); g.stroke(); }
+});
+const sleeveTex = canvasTex('sleeveKnit', 128, 256, (g, w, h) => {
+  g.fillStyle = '#2b333d'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 3) { g.fillStyle = `rgba(255,255,255,${rnd(.02, .07)})`; g.fillRect(0, y, w, 1); }
+  for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(${ri(60, 120)},${ri(70, 130)},${ri(85, 150)},${rnd(.2, .5)})`; g.fillRect(Math.random() * w, Math.random() * h, 1, rnd(1, 2)); }
+  g.strokeStyle = 'rgba(160,170,185,.55)'; g.setLineDash([4, 3]); g.lineWidth = 1.2; [w * .48, w * .52].forEach(x => { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); });
+}, [1, 2]);
+const gloveMat = mat('gloveBack', { map: gloveTex, roughness: .65 }), gripMat = mat('gloveGrip', { color: 0x1a1a1c, roughness: .55 });
+const cuffMat = mat('gloveCuff', { color: 0x15151a, roughness: .8 }), sleeveMat = mat('sleeve', { map: sleeveTex, roughness: .95 });
+function capsule(len, r0, r1, m) { // 指節：沿 -z 方向的圓柱＋兩端圓頭
+  const g = new THREE.Group(); g.add(M(new THREE.CylinderGeometry(r1, r0, len, 10), m, 0, 0, -len / 2, -Math.PI / 2));
+  g.add(M(new THREE.SphereGeometry(r1, 10, 8), m, 0, 0, -len)); return g; }
 function makeHand(side) {
-  const h = new THREE.Group(), glove = glossy(0xf2c230);
-  h.add(M(new THREE.CylinderGeometry(.045, .05, .3, 10), col(0x3a4a5a), 0, 0, .2, Math.PI / 2));
-  const palm = M(new THREE.SphereGeometry(.05, 12, 10), glove, 0, 0, .0); palm.scale.set(1, .6, 1.3); h.add(palm);
-  for (let f = 0; f < 4; f++) h.add(M(new THREE.CylinderGeometry(.011, .011, .06, 6), glove, -.03 + f * .02, 0, -.08, Math.PI / 2));
-  h.add(M(new THREE.CylinderGeometry(.012, .012, .05, 6), glove, -.055 * side, .01, -.02, Math.PI / 2, 0, .9 * side));
-  h.visible = false; camera.add(h); return h;
+  const h = new THREE.Group(), body = new THREE.Group(); h.add(body); body.scale.x = side; // 左手鏡像
+  // 袖套（從手腕往後延伸到畫面外）＋鬆緊口
+  const sl = M(new THREE.CylinderGeometry(.036, .046, .5, 18, 6, true), sleeveMat, 0, .004, .3, Math.PI / 2); body.add(sl);
+  body.add(M(new THREE.TorusGeometry(.037, .006, 6, 20), mat('sleeveCuff', { color: 0x222830, roughness: .9 }), 0, .004, .055));
+  // 手套袖口＋魔鬼氈腕帶
+  body.add(M(new THREE.CylinderGeometry(.036, .038, .045, 16), cuffMat, 0, 0, .03, Math.PI / 2));
+  body.add(M(new THREE.BoxGeometry(.05, .006, .026), mat('strap', { color: 0x0f0f12, roughness: .7 }), .008, .041, .03));
+  body.add(M(new THREE.BoxGeometry(.016, .004, .012), mat('strapTab', { color: 0x9aa3ad, roughness: .4, metalness: .5 }), .03, .044, .03));
+  // 手掌：上面花紋、下面黑色防滑
+  const palm = M(roundBox(.078, .03, .085, .013), [gloveMat, gloveMat, gloveMat, gripMat, gloveMat, gloveMat], 0, 0, -.035); body.add(palm);
+  // 四隻手指，每隻三節，指尖黑色
+  const fingers = [];
+  [[-.027, .046, .9], [-.009, .052, 1], [.009, .05, .95], [.026, .042, .8]].forEach(([x, z0, L], i) => {
+    const base = new THREE.Group(); base.position.set(x, .002, -.035 - z0 + .006); base.rotation.y = (i - 1.5) * -.06; body.add(base);
+    const r = .0095 - i * .0004, j1 = capsule(.028 * L, r, r * .95, gloveMat); base.add(j1);
+    const k2 = new THREE.Group(); k2.position.z = -.028 * L; j1.add(k2); const j2 = capsule(.021 * L, r * .95, r * .9, gloveMat); k2.add(j2);
+    const k3 = new THREE.Group(); k3.position.z = -.021 * L; j2.add(k3); k3.add(capsule(.018 * L, r * .9, r * .85, gripMat));
+    fingers.push([base, k2, k3]);
+  });
+  // 大拇指
+  const tb = new THREE.Group(); tb.position.set(-.04, -.004, -.02); tb.rotation.set(0, .75, .35); body.add(tb);
+  const t1 = capsule(.03, .011, .0105, gloveMat); tb.add(t1); const tk = new THREE.Group(); tk.position.z = -.03; t1.add(tk); tk.add(capsule(.024, .0105, .0095, gripMat));
+  h.userData.curl = (c) => { fingers.forEach(([a, b, d], i) => { a.rotation.x = -c * (1.05 + i * .05); b.rotation.x = -c * 1.25; d.rotation.x = -c * .9; }); tb.rotation.x = -c * .5; tk.rotation.x = -c * .6; };
+  h.userData.curl(.25); h.visible = false; camera.add(h); return h;
 }
 const handR = makeHand(1), handL = makeHand(-1);
-const knot = M(new THREE.SphereGeometry(.1, 12, 10), col(0xf2f2f2)); knot.visible = false; camera.add(knot);
+// 手臂從畫面左下／右下的肩膀伸過來：讓袖套（手的 +z 方向）永遠朝向肩膀
+const _sh = new THREE.Vector3(), _up = new THREE.Vector3();
+function aimHands() { camera.updateMatrixWorld(true); [[handR, 1], [handL, -1]].forEach(([h, sd]) => { if (!h.visible) return;
+  _sh.set(sd * .32, -.62, .12); camera.localToWorld(_sh); _up.set(0, 1, 0).applyQuaternion(camera.quaternion); h.up.copy(_up);
+  const wp = h.getWorldPosition(new THREE.Vector3()); h.lookAt(_sh); h.rotateZ(sd * -.25); }); }
+// 綁袋口：袋子在面前，兩手抓住袋口兩角 → 往上收攏（皺褶）→ 交叉扭轉 → 拉緊打結，兩隻「耳朵」翹在結的兩邊
+const plasticBump = canvasTex('crinkle', 128, 128, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(${Math.random() < .5 ? 255 : 0},${Math.random() < .5 ? 255 : 0},255,${rnd(.08, .25)})`.replace(/rgba\((\d+),(\d+),255/, (m, a) => `rgba(${a},${a},${a}`); g.lineWidth = rnd(.5, 2); const x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd(-30, 30), y + rnd(-30, 30)); g.stroke(); } });
+const tieMat = mat('tiePlastic', { color: 0xf2f4f4, transparent: true, opacity: .9, roughness: .42, bumpMap: plasticBump, bumpScale: .004, side: THREE.DoubleSide });
+const tieRig = new THREE.Group(); tieRig.visible = false; camera.add(tieRig); tieRig.position.set(0, -.36, -.72);
+const tieBody = M(new THREE.SphereGeometry(.2, 24, 16), tieMat, 0, -.08, 0); tieBody.scale.set(1, 1.15, .85); tieRig.add(tieBody);
+for (let i = 0; i < 6; i++) tieRig.add(M(new THREE.CylinderGeometry(.03, .03, .14, 8), clearPlastic(pick([0xcfe8f3, 0xe0f2e9, 0xf2e6d0])), rnd(-.1, .1), rnd(-.12, .05), rnd(-.06, .06), rnd(-1, 1), 0, rnd(-1, 1)));
+let tieNeck = null, tieEars = [null, null];
+const tieKnot = new THREE.Mesh(new THREE.TorusKnotGeometry(.022, .012, 48, 8, 2, 3), tieMat); tieKnot.visible = false; tieRig.add(tieKnot);
+function neckGeo(gather, twist) { // 袋口：從袋身往上收窄，越收皺褶越多，會扭轉
+  const geo = new THREE.CylinderGeometry(1, 1, 1, 32, 8, true), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const t = p.getY(i) + .5, a = Math.atan2(p.getZ(i), p.getX(i)) + twist * t;
+    let r = THREE.MathUtils.lerp(.15, THREE.MathUtils.lerp(.16, .018, gather), Math.pow(t, .8)); r *= 1 + .14 * gather * Math.sin(a * 9 + t * 2) * Math.sin(t * Math.PI);
+    p.setXYZ(i, Math.cos(a) * r, .06 + t * THREE.MathUtils.lerp(.06, .1, gather), Math.sin(a) * r * .85); }
+  geo.computeVertexNormals(); return geo; }
+function earGeo(a, b, w0, sag) { // 從結拉到手上的「耳朵」：一條變窄的塑膠帶
+  const pts = [], n = 10, up = V(0, 1, 0); for (let i = 0; i <= n; i++) { const t = i / n, p = a.clone().lerp(b, t); p.y -= Math.sin(t * Math.PI) * sag; pts.push(p); }
+  const pos = [], idx = []; pts.forEach((p, i) => { const d = (pts[Math.min(n, i + 1)].clone().sub(pts[Math.max(0, i - 1)])).normalize(), s = d.clone().cross(up).normalize().multiplyScalar(w0 * (1 - i / n * .55) * (1 + .3 * Math.sin(i * 1.7)));
+    pos.push(p.x + s.x, p.y + s.y + .006 * Math.sin(i), p.z + s.z, p.x - s.x, p.y - s.y, p.z - s.z); if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); return geo; }
+function setTie(gather, twist, earL, earR, knotK) {
+  if (tieNeck) { tieRig.remove(tieNeck); tieNeck.geometry.dispose(); }
+  tieNeck = new THREE.Mesh(neckGeo(gather, twist), tieMat); tieRig.add(tieNeck);
+  const top = V(0, .06 + THREE.MathUtils.lerp(.06, .1, gather), 0);
+  [earL, earR].forEach((e, i) => { if (tieEars[i]) { tieRig.remove(tieEars[i]); tieEars[i].geometry.dispose(); } tieEars[i] = new THREE.Mesh(earGeo(top, e, THREE.MathUtils.lerp(.05, .018, gather), .01), tieMat); tieRig.add(tieEars[i]); });
+  tieKnot.visible = knotK > 0; tieKnot.position.copy(top).add(V(0, -.005, 0)); tieKnot.scale.setScalar(.4 + knotK * .6); tieKnot.rotation.set(.5, twist, .3);
+}
 
-// 繩子（拖大型垃圾）
-const ropeSegs = []; const ropeMat = col(0x2e86ab);
-for (let i = 0; i < MAX_DRAG; i++) { const m = M(new THREE.CylinderGeometry(.015, .015, 1, 6), ropeMat); m.visible = false; scene.add(m); ropeSegs.push(m); }
-function setSeg(m, a, b) { const d = b.clone().sub(a), len = d.length(); m.position.copy(a).add(b).multiplyScalar(.5); m.scale.set(1, len, 1); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); m.visible = true; }
+// 繩子（拖大型垃圾）：三股扭紋的 PP 繩，每格重新算一條會下垂、拖在地上的軟繩
+const ropeTex = canvasTex('ropeTwist', 64, 64, (g, w, h) => {
+  g.fillStyle = '#d9a514'; g.fillRect(0, 0, w, h);
+  for (let i = -3; i < 6; i++) { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(120,80,0,.55)'); gr.addColorStop(.5, 'rgba(255,230,120,.35)'); gr.addColorStop(1, 'rgba(120,80,0,.55)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(i * 22, 0); g.lineTo(i * 22 + 12, 0); g.lineTo(i * 22 + 12 + 30, h); g.lineTo(i * 22 + 30, h); g.fill(); }
+  for (let i = 0; i < 120; i++) { g.fillStyle = `rgba(255,240,180,${rnd(.1, .4)})`; g.fillRect(Math.random() * w, Math.random() * h, 1, rnd(1, 3)); }
+});
+ropeTex.repeat.set(40, 1);
+const ropeMat = mat('ropePP', { map: ropeTex, bumpMap: ropeTex, bumpScale: .002, roughness: .8 });
+const ropeSegs = []; for (let i = 0; i < MAX_DRAG; i++) { const m = new THREE.Mesh(new THREE.BufferGeometry(), ropeMat); m.visible = false; m.frustumCulled = false; m.castShadow = true; scene.add(m); ropeSegs.push(m); }
+function setRope(m, a, b, slack) { // a→b 之間：中間下垂，碰到地就躺在地上，還有一點左右彎
+  const d = b.clone().sub(a), len = d.length(), side = V(-d.z, 0, d.x).normalize(), pts = [];
+  for (let i = 0; i <= 12; i++) { const t = i / 12, p = a.clone().lerp(b, t); p.y -= Math.sin(t * Math.PI) * slack * len; p.y = Math.max(.012, p.y);
+    p.add(side.clone().multiplyScalar(Math.sin(t * Math.PI * 2 + len) * .04 * Math.sin(t * Math.PI))); pts.push(p); }
+  m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, .0085, 6); m.visible = true; }
+function ropeWrap(g) { // 綁在垃圾上的繩圈：貼著物件下半部繞一圈（照物件的長寬做成橢圓）
+  g.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(g), s = box.getSize(V(0, 0, 0)), c = box.getCenter(V(0, 0, 0));
+  const rx = s.x * .5 + .004, rz = s.z * .5 + .004, loop = new THREE.Mesh(new THREE.TorusGeometry(1, .0085 / Math.min(rx, rz), 6, 40), ropeMat);
+  const holder = new THREE.Group(); holder.position.set(c.x, box.min.y + s.y * .35, c.z); loop.scale.set(rx, rz, 1); loop.rotation.x = Math.PI / 2; holder.add(loop);
+  const knotB = new THREE.Mesh(new THREE.SphereGeometry(.022, 8, 6), ropeMat); knotB.position.set(0, 0, -rz); holder.add(knotB); // 打結的地方
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(); holder.applyMatrix4(inv); g.add(holder); g.userData.ropeLoop = holder; }
 
 // ================== 狀態 ==================
 const S = { yaw: 0, pitch: 12, camH: STAND_H, pos: new THREE.Vector3(5.5, 0, 14.5), speed: 0, turn: 0, anim: false, kneel: false, playing: false,
@@ -1071,11 +1164,11 @@ async function standUp() { const h0 = S.camH, p0 = S.pitch; await tween(.3, k =>
 async function grab(it) {
   const ip = it.g.position.clone();
   await walkKneel(ip, .6, 52);
-  handR.visible = true; const r0 = V(.3, -.55, -.25), tgt = localOf(ip.clone().add(V(0, .06, 0)));
+  handR.visible = true; handR.userData.curl(.1); const r0 = V(.3, -.55, -.25), tgt = localOf(ip.clone().add(V(0, .06, 0)));
   handR.position.copy(r0); handR.rotation.set(.3, 0, 0);
   await tween(.28, k => handR.position.lerpVectors(r0, tgt, k));
   removeItem(it); camera.attach(it.g);
-  const i0 = it.g.position.clone(), h0 = handR.position.clone(), p0 = S.pitch, sc0 = it.g.scale.clone(); it.sc0 = sc0;
+  handR.userData.curl(.75); const i0 = it.g.position.clone(), h0 = handR.position.clone(), p0 = S.pitch, sc0 = it.g.scale.clone(); it.sc0 = sc0;
   const iHold = V(-.1, -.05, -.42);
   await tween(.35, k => { handR.position.lerpVectors(h0, V(-.08, -.1, -.34), k); it.g.position.lerpVectors(i0, iHold, k); it.g.scale.copy(sc0).multiplyScalar(1 + .6 * k); S.pitch = p0 + (18 - p0) * k; });
   it.g.rotation.y += .5; S.anim = false;
@@ -1116,23 +1209,34 @@ function askBag(it) {
 }
 async function tieOn(it) {
   const ip = it.g.position.clone(); await walkKneel(ip, 1, 45);
-  handR.visible = handL.visible = true; const c = localOf(ip.clone().add(V(0, .1, 0))), r0 = V(.3, -.55, -.25), l0 = V(-.3, -.55, -.25);
+  handR.visible = handL.visible = true; handR.userData.curl(.7); handL.userData.curl(.7); const c = localOf(ip.clone().add(V(0, .1, 0))), r0 = V(.3, -.55, -.25), l0 = V(-.3, -.55, -.25);
   await tween(.25, k => { handR.position.lerpVectors(r0, c.clone().add(V(.1, 0, 0)), k); handL.position.lerpVectors(l0, c.clone().add(V(-.1, 0, 0)), k); });
   await tween(.6, k => { const a = k * Math.PI * 4; handR.position.copy(c).add(V(.1 + Math.cos(a) * .04, Math.sin(a) * .04, 0)); handL.position.copy(c).add(V(-.1 - Math.cos(a) * .04, -Math.sin(a) * .04, 0)); });
   await tween(.2, k => { handR.position.lerpVectors(c, r0, k); handL.position.lerpVectors(c, l0, k); });
-  handR.visible = handL.visible = false; removeItem(it); S.dragged.push(it.g); S.big++;
+  handR.visible = handL.visible = false; removeItem(it); ropeWrap(it.g); S.dragged.push(it.g); S.big++;
   await standUp(); drawHUD();
   toast(S.dragged.length === 1 ? `把${T[it.k].n}綁上繩子了！可以再綁幾件，一起拖回集合點` : `綁上${T[it.k].n}，現在拖著 ${S.dragged.length} 件`);
 }
 async function tieBag(b) {
-  S.anim = true; handR.visible = handL.visible = knot.visible = true;
-  const r0 = V(.35, -.6, -.3), l0 = V(-.35, -.6, -.3), rC = V(.07, -.26, -.48), lC = V(-.07, -.26, -.48);
-  knot.position.set(0, -.28, -.5); knot.scale.set(1.1, .9, 1.1);
-  await tween(.3, k => { handR.position.lerpVectors(r0, rC, k); handL.position.lerpVectors(l0, lC, k); });
-  await tween(.8, k => { const a = k * Math.PI * 4; handR.position.copy(rC).add(V(Math.cos(a) * .04, Math.sin(a) * .04, 0)); handL.position.copy(lC).add(V(-Math.cos(a) * .04, -Math.sin(a) * .04, 0)); knot.rotation.z = k * 12; knot.scale.setScalar(1.1 - k * .7); });
+  S.anim = true; handR.visible = handL.visible = tieRig.visible = true;
+  const r0 = V(.35, -.6, -.3), l0 = V(-.35, -.6, -.3), rig = tieRig.position, w = (v) => v.clone().add(rig), grip = (v, sd) => w(v).add(V(sd * .045, -.03, .02)); // 手的位置＝耳朵尖端（換成相機座標）
+  const earAt = (k, side) => { // 耳朵尖端的路徑：張開的袋口角 → 往上收 → 交叉 → 拉緊往兩邊
+    const open = V(side * .2, .08, 0), up = V(side * .14, .24, 0), cross = V(side * .07, .27, -.04), tight = V(side * .21, .2, .02);
+    return k < .33 ? open.lerp(up, k / .33) : k < .7 ? up.lerp(cross, (k - .33) / .37) : cross.lerp(tight, (k - .7) / .3); };
+  setTie(0, 0, earAt(0, -1), earAt(0, 1), 0);
+  handR.userData.curl(.15); handL.userData.curl(.15);
+  await tween(.25, k => { handR.position.lerpVectors(r0, grip(earAt(0, 1), 1), k); handL.position.lerpVectors(l0, grip(earAt(0, -1), -1), k); });
+  handR.userData.curl(.75); handL.userData.curl(.75); // 捏住袋口
+  await tween(.9, k => {
+    const gather = Math.min(1, k / .4), twist = k < .33 ? 0 : (k - .33) * 5, knotK = k < .7 ? 0 : (k - .7) / .3;
+    const eL = earAt(k, -1), eR = earAt(k, 1); setTie(gather, twist, eL, eR, knotK);
+    handR.position.copy(grip(eR, 1)); handL.position.copy(grip(eL, -1));
+  });
   b.tied = true; drawHUD();
-  await tween(.25, k => { handR.position.lerpVectors(rC, r0, k); handL.position.lerpVectors(lC, l0, k); });
-  handR.visible = handL.visible = knot.visible = false; S.anim = false; toast('綁好了！走回集合點堆上垃圾山');
+  const hr = handR.position.clone(), hl = handL.position.clone(); handR.userData.curl(.25); handL.userData.curl(.25);
+  await tween(.25, k => { handR.position.lerpVectors(hr, r0, k); handL.position.lerpVectors(hl, l0, k); tieRig.position.y = -.34 - k * .4; });
+  tieRig.position.y = -.34;
+  handR.visible = handL.visible = tieRig.visible = false; S.anim = false; toast('綁好了！走回集合點堆上垃圾山');
 }
 function tieAsk(b) {
   if (busy()) return;
@@ -1199,7 +1303,7 @@ function interact(it) {
     case 'ufo': return sheet(t.t, t.d, [['撿起來', () => { const b = S.bags.find(x => x.t === 'gen' && !x.tied && x.n < cap(x)); if (!b) return toast('需要一個沒滿的一般垃圾袋'); b.n++; S.picked++; S.found++; removeItem(it); world.remove(it.g); drawHUD(); }], ['先不要']]);
     case 'drag': if (S.dragged.length >= MAX_DRAG) return toast(`已經綁了 ${MAX_DRAG} 件，太重了！先拖回集合點`); return tieOn(it);
   }
-  if (t.k === 'bag' && !S.bags.length) return toast('先回集合點跟 Stanley 拿垃圾袋');
+  if (t.k === 'bag' && !S.bags.length) return toast(stanS.mode === 'host' ? '先回集合點跟 Stanley 拿垃圾袋' : '先回集合點的袋子堆拿垃圾袋（看橘色箭頭）');
   pickRoutine(it);
 }
 
@@ -1224,7 +1328,7 @@ function checkGather() {
   if (!tied.length && !S.dragged.length) return;
   tied.forEach(b => { const bag = addPileBag(b.size === 76); const dest = bag.position.clone(); bag.position.copy(camera.position).add(V(0, -.5, 0)); flyTo(bag, dest); S.delivered++; });
   S.bags = S.bags.filter(b => !b.tied);
-  const nd = S.dragged.length; S.dragged.forEach(g => toPile(g)); S.dragged = []; ropeSegs.forEach(m => m.visible = false);
+  const nd = S.dragged.length; S.dragged.forEach(g => { if (g.userData.ropeLoop) { g.remove(g.userData.ropeLoop); g.userData.ropeLoop = null; } toPile(g); }); S.dragged = []; ropeSegs.forEach(m => m.visible = false);
   drawHUD();
   toast(tied.length ? `垃圾山又高了！總共 ${pileCount} 袋${nd ? `，還拖回 ${nd} 件大型垃圾` : ''}` : `拖回 ${nd} 件大型垃圾，堆上垃圾山了！`);
 }
@@ -1394,6 +1498,7 @@ function loop(now) {
   }
   const bobY = S.kneel || selfie ? 0 : Math.sin(now / 110) * .022 * Math.abs(S.speed) / WALK;
   camera.position.set(S.pos.x, S.camH + bobY, S.pos.z); camera.rotation.set(-S.pitch * D2R, S.yaw, 0, 'YXZ');
+  aimHands();
 
   // 拖行
   if (S.dragged.length) {
@@ -1403,7 +1508,7 @@ function loop(now) {
       const flatP = V(g.position.x, 0, g.position.z), d = flatP.clone().sub(prev), gap = i ? 1 : 1.4;
       if (d.length() > gap) flatP.copy(prev).add(d.setLength(gap));
       g.position.x = flatP.x; g.position.z = flatP.z;
-      const top = g.position.clone().add(V(0, .08, 0)); setSeg(ropeSegs[i], prevTop, top); prevTop = top; prev = flatP;
+      const top = g.position.clone().add(V(0, .1, 0)); setRope(ropeSegs[i], prevTop, top, i ? .5 : .12); prevTop = top; prev = flatP;
     });
   }
   for (const it of items) if (it.g.userData.anim) it.g.userData.anim(now);
@@ -1426,9 +1531,12 @@ function loop(now) {
   if (aimed) $('aimTag').textContent = (aimed.g.userData.label || T[aimed.k].n) + (flat(S.pos, aimed.g.position) > PICK_RANGE ? '（再走近一點）' : '');
   const dS = flat(S.pos, stanley.position);
   project(stanley.position.clone().add(V(0, 2.05, 0)), $('stanTag'), showTags && dS < 40);
-  const dG = flat(S.pos, GATHER), need = showTags && dG > 8 && (!S.bags.length || S.bags.some(b => b.tied) || S.dragged.length);
+  const noBag = !S.bags.some(b => !b.tied && b.n < cap(b)), bagHint = showTags && noBag && stanS.mode !== 'host';
+  bagArrow.visible = bagHint; if (bagHint) bagArrow.position.y = 1.35 + Math.abs(Math.sin(now / 300)) * .25, bagArrow.rotation.y = now / 600;
+  project(bagStack.position.clone().add(V(0, 1.9, 0)), $('bagTag'), bagHint && flat(S.pos, bagStack.position) < 80);
+  const dB = flat(S.pos, bagStack.position), dG = flat(S.pos, GATHER), need = showTags && ((bagHint && dB > 4) || (dG > 8 && (!S.bags.length || S.bags.some(b => b.tied) || S.dragged.length)));
   $('nav').style.display = need ? 'flex' : 'none';
-  if (need) { const ang = yawTo(GATHER.x - S.pos.x, GATHER.z - S.pos.z) - S.yaw; $('navArrow').style.transform = `rotate(${-ang}rad)`; $('navText').textContent = `集合點 ${Math.round(dG)} 公尺`; }
+  if (need) { const tg = bagHint ? bagStack.position : GATHER, ang = yawTo(tg.x - S.pos.x, tg.z - S.pos.z) - S.yaw; $('navArrow').style.transform = `rotate(${-ang}rad)`; $('navText').textContent = bagHint ? `拿袋子 ${Math.round(dB)} 公尺` : `集合點 ${Math.round(dG)} 公尺`; }
 
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
