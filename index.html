@@ -1262,7 +1262,7 @@ function capsule(len, r0, r1, m) { // 指節：沿 -z 方向的圓柱＋兩端�
 function makeHand(side) {
   const h = new THREE.Group(), body = new THREE.Group(); h.add(body); body.scale.x = side; // 左手鏡像
   // 袖套（從手腕往後延伸到畫面外）＋鬆緊口
-  const sl = M(new THREE.CylinderGeometry(.036, .046, .5, 18, 6, true), sleeveMat, 0, .004, .3, Math.PI / 2); body.add(sl);
+  const sl = M(new THREE.CylinderGeometry(.036, .04, .14, 18, 2, true), sleeveMat, 0, .004, .12, Math.PI / 2); body.add(sl);
   body.add(M(new THREE.TorusGeometry(.037, .006, 6, 20), mat('sleeveCuff', { color: 0x222830, roughness: .9 }), 0, .004, .055));
   // 手套袖口＋魔鬼氈腕帶
   body.add(M(new THREE.CylinderGeometry(.036, .038, .045, 16), cuffMat, 0, 0, .03, Math.PI / 2));
@@ -1286,11 +1286,31 @@ function makeHand(side) {
   h.userData.curl(.25); h.visible = false; camera.add(h); return h;
 }
 const handR = makeHand(1), handL = makeHand(-1);
-// 手臂從畫面左下／右下的肩膀伸過來：讓袖套（手的 +z 方向）永遠朝向肩膀
-const _sh = new THREE.Vector3(), _up = new THREE.Vector3();
-function aimHands() { camera.updateMatrixWorld(true); [[handR, 1], [handL, -1]].forEach(([h, sd]) => { if (!h.visible) return;
-  _sh.set(sd * .32, -.62, .12); camera.localToWorld(_sh); _up.set(0, 1, 0).applyQuaternion(camera.quaternion); h.up.copy(_up);
-  const wp = h.getWorldPosition(new THREE.Vector3()); h.lookAt(_sh); h.rotateZ(sd * -.25); }); }
+// 手臂：肩膀（畫面外右下／左下）→ 手肘 → 手腕，兩節。用兩節 IK 算手肘位置：手肘往外、往下彎；
+// 手腕不是跟前臂一直線，會依手的高度往下折，手掌稍微往內轉
+const ARM_A = .31, ARM_B = .29, _Y = new THREE.Vector3(0, 1, 0);
+function makeArm(sd) {
+  const up = M(new THREE.CylinderGeometry(.04, .046, 1, 16, 1, true), sleeveMat), fo = M(new THREE.CylinderGeometry(.033, .04, 1, 16, 1, true), sleeveMat);
+  const el = M(new THREE.SphereGeometry(.042, 16, 12), sleeveMat);
+  [up, fo, el].forEach(o => { o.visible = false; o.frustumCulled = false; camera.add(o); }); return { up, fo, el, sd };
+}
+const arms = [[handR, makeArm(1)], [handL, makeArm(-1)]];
+const _S = new THREE.Vector3(), _H = new THREE.Vector3(), _E = new THREE.Vector3(), _W = new THREE.Vector3(), _n = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3();
+function bone(o, a, b) { _d.subVectors(b, a); const L = _d.length(); o.position.addVectors(a, b).multiplyScalar(.5); o.quaternion.setFromUnitVectors(_Y, _d.divideScalar(L || 1)); o.scale.set(1, L, 1); }
+function aimHands() { camera.updateMatrixWorld(true); arms.forEach(([h, A]) => { const sd = A.sd, vis = h.visible; A.up.visible = A.fo.visible = A.el.visible = vis; if (!vis) return;
+  _S.set(sd * .3, -.5, .1); _H.copy(h.position);
+  _n.subVectors(_H, _S); let d = _n.length(); _n.divideScalar(d || 1);
+  if (d > .48) { _S.addScaledVector(_n, d - .48); d = .48; } // 伸太遠：身體往前傾，肩膀跟著往前，手肘還是彎的
+  const cosA = THREE.MathUtils.clamp((ARM_A * ARM_A + d * d - ARM_B * ARM_B) / (2 * ARM_A * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  _p.set(sd * 1.4, -.6, .1).normalize(); _p.addScaledVector(_n, -_p.dot(_n)).normalize(); // 手肘往外、往下
+  _E.copy(_S).addScaledVector(_n, ARM_A * cosA).addScaledVector(_p, ARM_A * sinA);
+  // 手：先順著前臂方向（+z 指向手肘），再折手腕、轉手掌
+  h.up.set(0, 1, 0).applyQuaternion(camera.quaternion); h.lookAt(camera.localToWorld(_d.copy(_E))); // lookAt 吃世界座標
+  const flex = THREE.MathUtils.clamp(.18 + (-.22 - _H.y) * 1.1, .08, .65) + (h.userData.flex || 0);
+  h.rotateZ(sd * -.45); h.rotateX(-flex); h.rotateY(sd * -.12);
+  _W.set(0, .004, .16).applyQuaternion(h.quaternion).add(_H); // 手腕後面的袖套接點
+  bone(A.fo, _E, _W); bone(A.up, _S, _E); A.el.position.copy(_E);
+}); }
 // 綁袋口：袋子在面前，兩手抓住袋口兩角 → 往上收攏（皺褶）→ 交叉扭轉 → 拉緊打結，兩隻「耳朵」翹在結的兩邊
 const plasticBump = canvasTex('crinkle', 128, 128, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(${Math.random() < .5 ? 255 : 0},${Math.random() < .5 ? 255 : 0},255,${rnd(.08, .25)})`.replace(/rgba\((\d+),(\d+),255/, (m, a) => `rgba(${a},${a},${a}`); g.lineWidth = rnd(.5, 2); const x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd(-30, 30), y + rnd(-30, 30)); g.stroke(); } });
