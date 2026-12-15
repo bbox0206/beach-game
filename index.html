@@ -26,6 +26,8 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <body>
 <style>
 #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+html.iosScroll,html.iosScroll body{height:auto;overflow:visible}html.iosScroll body{min-height:calc(100vh + 200px)}
+#swipeUp{position:fixed;inset:0;z-index:29;display:none;align-items:center;justify-content:center;touch-action:pan-y;background:rgba(5,20,26,.55);color:#fff;text-align:center}#swipeUp.on{display:flex}#swipeUp .in{max-width:360px;padding:16px}#swipeUp .hand{font-size:44px;animation:swUp 1.3s ease-in-out infinite}@keyframes swUp{0%{transform:translateY(30px);opacity:.3}60%{transform:translateY(-30px);opacity:1}100%{transform:translateY(-30px);opacity:0}}#swipeUp b{display:block;font-size:20px;margin:6px 0}#swipeUp small{opacity:.85}
 .safe{padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 #hud{position:fixed;inset:0;pointer-events:none}
 #hud>*{pointer-events:auto}
@@ -121,6 +123,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <div class="hint">按「存成圖片」可以分享或存到手機</div>
   <div class="band"><div id="selfieText"></div><div class="row"><button class="go" id="shotBtn">📷 存成圖片</button><button id="backBtn">回到沙灘</button><button id="againBtn">重新開始</button></div></div>
 </div>
+<div id="swipeUp"><div class="in"><div class="hand">👆</div><b>往上滑一下，畫面會變大</b><small>把 Safari 的網址列收起來。想要真正全螢幕，請用「📱 全螢幕玩法」加到主畫面。</small></div></div>
 <div id="a2hs"><div class="in">
   <h3>📱 iPhone 全螢幕玩法</h3>
   <p class="why">iPhone 的瀏覽器不讓網頁直接全螢幕，要先把遊戲「加入主畫面」，之後從主畫面的圖示打開，就是全螢幕。只要做一次。</p>
@@ -130,7 +133,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
     <li><span class="ic"><img src="tex/apple-touch-icon.png" alt="" width="26" height="26" style="border-radius:6px"></span>回到主畫面，點「淨灘遊戲」圖示開始玩，手機轉橫的</li>
   </ol>
   <p class="note" id="a2hsNote">要在遊戲網址 bbox0206.github.io/beach-game 這一頁做，不要在非魚之餘網站那一頁做，不然加到主畫面的會是網站，不是遊戲。</p>
-  <div class="row"><button class="go" id="a2hsOk">知道了</button></div>
+  <div class="row"><button class="go" id="a2hsOk">知道了，先這樣玩</button></div>
 </div></div>
 <div id="shot"><div class="in"><img id="shotImg" alt="淨灘自拍"><p>手機也可以長按圖片，存到相簿</p><div class="row"><button class="go" id="shotShare">分享</button><button class="go" id="shotSave">下載圖片</button><button id="shotClose">關閉</button></div></div></div>
 <div id="load">沙灘準備中…</div>
@@ -1407,7 +1410,7 @@ function showA2HS() {
   if (!location.hostname.endsWith('github.io')) $('a2hsNote').style.display = 'none';
   $('a2hs').classList.add('on');
 }
-$('a2hsOk').onclick = () => $('a2hs').classList.remove('on');
+$('a2hsOk').onclick = () => { $('a2hs').classList.remove('on'); setTimeout(checkSwipe, 200); };
 async function goFull() {
   if (fsOn()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
   if (fsReq && !isIPhone) { try { await fsReq.call(fsEl, { navigationUI: 'hide' }); try { await screen.orientation.lock('landscape'); } catch (e) {} return; } catch (e) {} }
@@ -1418,6 +1421,23 @@ async function goFull() {
 const fsSync = () => { if (!isIPhone) $('fsBtn').textContent = fsOn() ? '⛶ 離開全螢幕' : '⛶ 全螢幕'; resize(); };
 document.addEventListener('fullscreenchange', fsSync); document.addEventListener('webkitfullscreenchange', fsSync);
 $('fsBtn').onclick = goFull;
+// ===== 手機自動全螢幕 =====
+// Android：第一次點畫面任何地方就自動全螢幕＋鎖橫向（瀏覽器規定一定要等玩家點一下）
+const isMobile = matchMedia('(pointer: coarse)').matches;
+if (isMobile && !isIPhone && fsReq && !standalone) document.addEventListener('pointerdown', function autoFs() { if (!fsOn()) goFull(); document.removeEventListener('pointerdown', autoFs, true); }, true);
+// iPhone：沒辦法真全螢幕 → 用「往上滑收起網址列」把畫面放大
+const iosScroll = isIPhone && !standalone && !inFrame;
+if (iosScroll) document.documentElement.classList.add('iosScroll');
+let swipeShownFor = '';
+function checkSwipe() {
+  if (!iosScroll || !S.playing || $('a2hs').classList.contains('on')) return;
+  const land = innerWidth > innerHeight, full = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  const barsShown = innerHeight < full - 30, key = land ? 'L' : 'P';
+  if (barsShown && swipeShownFor !== key) { swipeShownFor = key; $('swipeUp').classList.add('on'); }
+  if (!barsShown) $('swipeUp').classList.remove('on');
+}
+addEventListener('scroll', () => { if (scrollY > 10) { $('swipeUp').classList.remove('on'); setTimeout(resize, 120); setTimeout(resize, 500); } }, { passive: true });
+addEventListener('resize', () => setTimeout(checkSwipe, 300)); addEventListener('orientationchange', () => setTimeout(checkSwipe, 600));
 if (standalone) $('fsBtn').style.display = 'none';
 else if (isIPhone) $('fsBtn').textContent = '📱 全螢幕玩法';
 if (isIPhone && !standalone && !inFrame && /[?&]a2hs=1/.test(location.search)) showA2HS(); // 從網站「開遊戲網頁」過來就直接教
@@ -1447,7 +1467,9 @@ function downloadShot() { const a = document.createElement('a'); a.href = shotUR
 $('shotSave').onclick = downloadShot;
 $('shotShare').onclick = async () => { try { await navigator.share({ files: [shotFile], title: '淨灘自拍', text: '我在非魚之餘淨灘遊戲撿了好多垃圾！' }); } catch (e) { if (e.name !== 'AbortError') downloadShot(); } };
 $('shotClose').onclick = () => $('shot').classList.remove('on');
-$('startBtn').onclick = () => { if (matchMedia('(pointer: coarse)').matches && fsReq && !isIPhone && !fsOn() && !standalone) goFull(); $('help').classList.remove('on'); S.playing = true; S.startedAt = performance.now(); toast('先去找戴紅帽的 Stanley，點他領垃圾袋'); };
+$('startBtn').onclick = () => { if (isMobile && fsReq && !isIPhone && !fsOn() && !standalone) goFull(); $('help').classList.remove('on'); S.playing = true; S.startedAt = performance.now(); toast('先去找戴紅帽的 Stanley，點他領垃圾袋');
+  if (iosScroll) { let seen = false; try { seen = localStorage.getItem('a2hsSeen') === '1'; localStorage.setItem('a2hsSeen', '1'); } catch (e) {} // iPhone 第一次玩自動教「加入主畫面」，之後只用放大模式
+    if (!seen) showA2HS(); else setTimeout(checkSwipe, 300); } };
 
 // ================== 操作 ==================
 const stick = { x: 0, y: 0 }, keys = {};
