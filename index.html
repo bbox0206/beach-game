@@ -1459,14 +1459,49 @@ function tunaCheck(it, seen) {
   sheet('發現一條大鮪魚！', body, checks.concat([['新鮮！帶回家吃', take], ['不新鮮，放回去', () => leave(false)]]));
 }
 function flyTo(obj, dest, dur = .8) { const a = obj.position.clone(); return tween(dur, k => { obj.position.lerpVectors(a, dest, k); obj.position.y += Math.sin(k * Math.PI) * 1.2; }); }
-// ===== 呼叫隊友：隊友從集合點走過來，抓住鬼網前端，一起慢慢拖回垃圾山 =====
+// ===== 隊友：平常散在沙灘上各自淨灘（走路、彎腰撿、袋子滿了送回垃圾山）；
+// 玩家呼叫時，最近的兩位放下手邊工作過來，抓住鬼網前端一起慢慢拖回垃圾山，拖完再回去撿 =====
 const TEAM_LOOKS = [{ shirt: 0x2a9d4b, hat: 'bucket', hatColor: 0xf4f1de, skin: 0xc68a5e }, { shirt: 0x8e7dbe, hat: 'cap', hatColor: 0x264653 }, { shirt: 0xff6b35, hair: 0x2b2018, skin: 0xf0c8a0 },
   { shirt: 0x2b9eb3, hat: 'sun', hatColor: 0xf2e8cf, skin: 0xb07850 }, { shirt: 0xe9c46a, hair: 0x111111, skin: 0xe8b894 }, { shirt: 0x6b705c, hat: 'bucket', hatColor: 0x3a5a40, skin: 0xd09a70 }];
-const teamJobs = [], idleMates = [];
+const teamJobs = [], mates = [];
+TEAM_LOOKS.slice(0, 4).forEach((look, i) => {
+  const m = makePerson(Object.assign({ gloves: 0x2f5aa8, tee: true }, look)); m.position.set(rnd(-28, 28), 0, rnd(-5, 11)); m.rotation.y = rnd(0, 6.3); world.add(m);
+  const bag = new THREE.Group(); m.userData.lArm.add(bag); bag.position.set(0, -.78, 0); // 手上的垃圾袋
+  bag.add(M(new THREE.SphereGeometry(.18, 12, 10), mat('mateBag', { color: 0xf4f6f6, transparent: true, opacity: .82, roughness: .4 }), 0, -.05, 0));
+  m.userData.ph = rnd(0, 6); m.userData.ai = { mode: 'seek', t: rnd(0, 3), n: ri(0, 6), dest: null, item: null }; m.userData.bag = bag; mates.push(m);
+});
+const mateBagSize = m => { const k = Math.min(1, m.userData.ai.n / 10); m.userData.bag.scale.setScalar(.6 + k * .7); };
+mates.forEach(mateBagSize);
+function mateAI(m, now, dt) { // 跟 Stanley 一樣的淨灘流程，不過撿的是一般垃圾（寶特瓶留給 Stanley 和玩家）
+  const a = m.userData.ai, u = m.userData;
+  if (a.mode === 'seek') {
+    a.item = null;
+    if (a.n >= 10) { a.dest = V(PILE.x - 2.4 + rnd(-.6, .6), 0, PILE.z - 2 + rnd(-.6, .6)); a.mode = 'walk'; a.after = 'dump'; }
+    else { let best = null, bd = 1e9; for (const it of items) { const t = T[it.k]; if (t.k !== 'bag' || it.k === 'pet' || flat(it.g.position, S.pos) < 6) continue; const d = flat(it.g.position, m.position); if (d < bd && !mates.some(o => o !== m && o.userData.ai.item === it)) { bd = d; best = it; } }
+      if (best && bd < 14) { a.dest = best.g.position.clone(); a.item = best; a.after = 'pick'; } else { a.dest = V(rnd(-30, 30), 0, rnd(-6, 12)); a.after = 'seek'; }
+      a.mode = 'walk'; }
+  }
+  if (a.mode === 'walk') {
+    if (a.item && !items.includes(a.item)) { a.mode = 'seek'; return; }
+    if (stepTo(m, a.dest.x, a.dest.z, .95, dt) < (a.after === 'pick' ? .5 : .3)) { a.mode = a.after; a.t = 0; walkPose(m, now, 0); return; }
+    walkPose(m, now, 1); u.head.rotation.x = .3; return;
+  }
+  if (a.mode === 'pick' || a.mode === 'dump') {
+    a.t += dt; const b = Math.sin(Math.min(1, a.t / 1.2) * Math.PI);
+    u.torso.rotation.x = -1 * b; u.rArm.rotation.set(.35 + b * .3, 0, -.05); u.lArm.rotation.set(.25 * b, 0, .1); u.lLeg.rotation.x = u.rLeg.rotation.x = -.2 * b; u.hip.position.y = -.06 * b;
+    if (a.t > .6 && a.mode === 'pick' && a.item) { if (items.includes(a.item) && flat(a.item.g.position, S.pos) > 3) { removeItem(a.item); world.remove(a.item.g); a.n++; mateBagSize(m); } a.item = null; }
+    if (a.t > .6 && a.mode === 'dump' && a.n) { addPileBag(a.n >= 10); a.n = 0; mateBagSize(m); if (flat(S.pos, GATHER) < 25) toast('夥伴送回一袋垃圾！'); }
+    if (a.t > 1.3) { a.mode = Math.random() < .25 ? 'rest' : 'seek'; a.t = 0; }
+    return;
+  }
+  if (a.mode === 'rest') { a.t += dt; walkPose(m, now, 0); u.torso.rotation.x = 0; u.head.rotation.y = Math.sin(now / 700 + u.ph) * .6; if (a.t > rnd(1.5, 3)) { a.mode = 'seek'; u.head.rotation.y = 0; } }
+}
 function callTeam(it) {
+  const free = mates.filter(m => !m.userData.busy).sort((p, q) => flat(p.position, it.g.position) - flat(q.position, it.g.position)).slice(0, 2);
+  if (free.length < 2) return toast('夥伴們都在搬別的大型垃圾，等一下再叫');
   removeItem(it); S.big++; drawHUD();
-  const net = it.g, mates = [0, 1].map(i => { const m = makePerson(Object.assign({ gloves: 0x2f5aa8, tee: true }, pick(TEAM_LOOKS))); m.position.set(GATHER.x + rnd(-1.5, 1.5), 0, GATHER.z - 1 + i * .8); world.add(m); m.userData.ph = rnd(0, 6); return m; });
-  teamJobs.push({ net, mates, phase: 'come', t: 0 }); toast('夥伴出發了！看他們走過來一起拖鬼網');
+  free.forEach(m => { const a = m.userData.ai; m.userData.busy = true; if (a.item) a.item = null; m.userData.bag.visible = false; });
+  teamJobs.push({ net: it.g, mates: free, phase: 'come', t: 0 }); toast('附近的夥伴放下手邊工作，過來一起拖鬼網！');
 }
 function netFront(net) { net.updateMatrixWorld(true); return V(net.userData.netLen / 2, 0, 0).applyMatrix4(net.matrixWorld); }
 function walkPose(m, now, k, lean = 0, pull = false) {
@@ -1474,34 +1509,33 @@ function walkPose(m, now, k, lean = 0, pull = false) {
   u.lLeg.rotation.x = sw * .5; u.rLeg.rotation.x = -sw * .5; u.hip.position.y = Math.abs(Math.cos(ph)) * .03 * k;
   u.torso.rotation.x = -lean; u.head.rotation.x = lean * .5;
   if (pull) { u.rArm.rotation.set(-.7 + sw * .08, 0, -.15); u.lArm.rotation.set(-.7 - sw * .08, 0, .15); } // 雙手往後抓著網
-  else { u.rArm.rotation.set(-sw * .45, 0, -.1); u.lArm.rotation.set(sw * .45, 0, .1); }
+  else { u.rArm.rotation.set(-sw * .45, 0, -.1); u.lArm.rotation.set(sw * .45 * .3 + .05, 0, .1); }
 }
 function stepTo(m, tx, tz, speed, dt) { const dx = tx - m.position.x, dz = tz - m.position.z, d = Math.hypot(dx, dz); if (d < .05) return d;
   const st = Math.min(d, speed * dt); m.position.x += dx / d * st; m.position.z += dz / d * st; m.rotation.y = lerpAng(m.rotation.y, yawTo(dx, dz), 1 - Math.exp(-6 * dt)); return d; }
 function updateTeam(now, dt) {
+  if (S.playing) mates.forEach(m => { if (!m.userData.busy) mateAI(m, now, dt); });
   for (let j = teamJobs.length - 1; j >= 0; j--) { const job = teamJobs[j], net = job.net; job.t += dt;
     if (job.phase === 'come') { // 走到鬼網前端
       const f = netFront(net), side = V(-Math.sin(net.rotation.y + Math.PI / 2), 0, -Math.cos(net.rotation.y + Math.PI / 2)).multiplyScalar(.45);
       let done = 0; job.mates.forEach((m, i) => { const tx = f.x + (i ? side.x : -side.x), tz = f.z + (i ? side.z : -side.z); if (stepTo(m, tx, tz, 1.4, dt) < .15) done++; walkPose(m, now, 1); });
-      if (done === 2 || job.t > 40) { job.phase = 'grab'; job.t = 0; }
+      if (done === 2 || job.t > 60) { job.phase = 'grab'; job.t = 0; }
     } else if (job.phase === 'grab') { // 彎腰抓起網
       const b = Math.sin(Math.min(1, job.t / .9) * Math.PI); job.mates.forEach(m => { const u = m.userData; u.torso.rotation.x = -1 * b; u.rArm.rotation.x = .4 * b; u.lArm.rotation.x = .4 * b; m.rotation.y = lerpAng(m.rotation.y, yawTo(PILE.x - m.position.x, PILE.z - m.position.z), .1); });
       if (job.t > 1) { job.phase = 'drag'; job.t = 0; if (flat(S.pos, net.position) < 25) toast('夥伴抓起鬼網，慢慢拖回集合點'); }
     } else if (job.phase === 'drag') { // 一步一步把網拖回垃圾山，網子拖在後面
-      const target = V(PILE.x - 3, 0, PILE.z - 1.5); let mid = V(0, 0, 0);
-      job.mates.forEach((m, i) => { const off = (i ? .45 : -.45); const dir = V(target.x - m.position.x, 0, target.z - m.position.z).normalize(), perp = V(-dir.z, 0, dir.x);
+      const target = V(PILE.x - 3, 0, PILE.z - 1.5), mid = V(0, 0, 0);
+      job.mates.forEach((m, i) => { const off = (i ? .45 : -.45), dir = V(target.x - m.position.x, 0, target.z - m.position.z).normalize(), perp = V(-dir.z, 0, dir.x);
         stepTo(m, target.x + perp.x * off, target.z + perp.z * off, .75, dt); walkPose(m, now, 1, .38, true); mid.add(m.position); });
       mid.multiplyScalar(.5); const back = V(Math.sin(job.mates[0].rotation.y), 0, Math.cos(job.mates[0].rotation.y)); // 隊友背後的方向
-      const yaw = Math.atan2(back.z, -back.x) ; // 讓網子的 +x 端朝向隊友
       net.rotation.y = lerpAng(net.rotation.y, Math.atan2(-back.z, back.x) + Math.PI, 1 - Math.exp(-3 * dt)) + Math.sin(now / 300) * .002;
       const f = V(net.userData.netLen / 2, 0, 0).applyAxisAngle(V(0, 1, 0), net.rotation.y); net.position.set(mid.x - f.x + back.x * .15, net.position.y, mid.z - f.z + back.z * .15);
       if (flat(mid, target) < .6) { job.phase = 'drop'; job.t = 0; }
-    } else if (job.phase === 'drop') {
-      toPile(net); toast('夥伴把鬼網拖回垃圾山了！'); job.mates.forEach(m => { idleMates.push(m); m.userData.home = V(PILE.x + rnd(-4.5, -2.5), 0, PILE.z + rnd(-3.5, -2)); }); teamJobs.splice(j, 1);
-      while (idleMates.length > 4) world.remove(idleMates.shift()); // 集合點最多留 4 位隊友
+    } else if (job.phase === 'drop') { // 放上垃圾山，各自回去淨灘
+      toPile(net); toast('夥伴把鬼網拖回垃圾山了，回去繼續淨灘！');
+      job.mates.forEach(m => { m.userData.busy = false; m.userData.bag.visible = true; Object.assign(m.userData.ai, { mode: 'seek', t: 0, item: null }); }); teamJobs.splice(j, 1);
     }
   }
-  idleMates.forEach(m => { const h = m.userData.home; if (stepTo(m, h.x, h.z, 1.1, dt) > .1) walkPose(m, now, 1); else { walkPose(m, now, 0); m.rotation.y = lerpAng(m.rotation.y, yawTo(S.pos.x - m.position.x, S.pos.z - m.position.z), .02); } });
 }
 function toPile(g) { world.attach(g); flyTo(g, V(PILE.x + rnd(-3.6, -2), g.position.y * .3 + rnd(.05, .3), PILE.z + rnd(-1.8, 1.8))); }
 
@@ -1593,11 +1627,11 @@ $('selfieBtn').onclick = () => {
       if (pose === 'bag') { u.lArm.add(M(new THREE.SphereGeometry(.2, 10, 8), mat('selfiebag', { color: 0x222222, roughness: .5 }), 0, -.75)); u.rArm.rotation.set(0, 0, 2.5); }
       avatar.add(p); return p; });
   }
-  avatar.visible = true;
+  avatar.visible = true; mates.forEach(m => m.visible = false);
   S.pos.set(PILE.x - .3, 0, PILE.z - 6.8); S.camH = 1.5; S.yaw = yawTo(PILE.x - .3 - S.pos.x, PILE.z - S.pos.z); S.pitch = 7;
   $('selfieText').innerHTML = `今天淨灘撿了 ${S.picked + S.big} 件・垃圾山 ${pileCount} 袋！` + (S.pack.length ? `<small>背包收藏：${packLine()}</small>` : '');
 };
-$('backBtn').onclick = () => { $('selfie').classList.remove('on'); $('hud').style.display = ''; avatar.visible = false; S.pos.copy(saved.pos); S.yaw = saved.yaw; S.pitch = saved.pitch; S.camH = saved.h; stanley.position.copy(saved.st); stanley.rotation.y = saved.sr; };
+$('backBtn').onclick = () => { $('selfie').classList.remove('on'); $('hud').style.display = ''; avatar.visible = false; mates.forEach(m => m.visible = true); S.pos.copy(saved.pos); S.yaw = saved.yaw; S.pitch = saved.pitch; S.camH = saved.h; stanley.position.copy(saved.st); stanley.rotation.y = saved.sr; };
 $('againBtn').onclick = () => location.reload();
 // 全螢幕：Android／電腦用瀏覽器全螢幕；iPhone 不支援，教玩家「加入主畫面」
 const fsEl = document.documentElement, fsReq = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
@@ -1767,7 +1801,7 @@ function loop(now) {
   if ((shadowT -= dt) <= 0) { shadowT = 1.5; shadowAll(); }
 
   // 夥伴送袋
-  if (S.playing && !selfie) { teamT -= dt; if (teamT <= 0) { teamT = rnd(50, 80); addPileBag(); if (flat(S.pos, GATHER) < 25) toast('夥伴送回一袋垃圾！'); } }
+  // 夥伴送回垃圾袋改成由沙灘上的隊友真的走回垃圾山（見 mateAI）
 
   // 標籤與導航
   updateAim(dt);
