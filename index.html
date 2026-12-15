@@ -316,6 +316,28 @@ const crateTex = canvasTex('crate', 128, 128, (g, w, h) => {
   g.globalCompositeOperation = 'destination-out';
   for (let y = 12; y < h - 10; y += 22) for (let x = 10; x < w - 10; x += 18) g.fillRect(x, y, 10, 14);
 }, null);
+// 綠蠵龜背甲（盾片＋放射狀花紋）、鱗片皮膚
+const carapaceTex = canvasTex('carapace', 512, 512, (g, w, h) => {
+  g.fillStyle = '#3d2f1c'; g.fillRect(0, 0, w, h);
+  const scute = (pts, base) => { const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    g.save(); g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.clip();
+    const gr = g.createRadialGradient(cx, cy, 4, cx, cy, 90); gr.addColorStop(0, base[0]); gr.addColorStop(.6, base[1]); gr.addColorStop(1, base[2]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) { const a = rnd(0, 6.3), l = rnd(30, 110); g.strokeStyle = `rgba(${ri(20, 60)},${ri(15, 40)},${ri(5, 20)},${rnd(.25, .6)})`; g.lineWidth = rnd(1.5, 5); g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l); g.stroke(); } // 放射狀花紋
+    for (let i = 0; i < 12; i++) { const a = rnd(0, 6.3), l = rnd(20, 80); g.strokeStyle = `rgba(230,190,110,${rnd(.15, .35)})`; g.lineWidth = rnd(1, 3); g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l); g.stroke(); }
+    g.restore(); g.strokeStyle = '#2a1f12'; g.lineWidth = 6; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke(); };
+  const C = ['#8a6d3b', '#6b5229', '#4a3818'], cx = w / 2;
+  const vy = [70, 150, 230, 310, 390]; // 中間 5 片椎盾（往尾端）
+  vy.forEach((y, i) => scute([[cx - 40, y - 38], [cx + 40, y - 38], [cx + 52, y], [cx + 40, y + 42], [cx - 40, y + 42], [cx - 52, y]], C));
+  [-1, 1].forEach(sd => [100, 185, 270, 350].forEach((y, i) => { const x0 = cx + sd * 52, x1 = cx + sd * (150 - i * 8); scute([[x0, y - 45], [x1, y - 52], [x1 + sd * 30, y], [x1, y + 40], [x0, y + 40], [x0 + sd * -2, y]], C); }));
+  for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, r1 = 205, r2 = 250; scute([[cx + Math.cos(a) * r1, h / 2 + Math.sin(a) * r1], [cx + Math.cos(a + .24) * r1, h / 2 + Math.sin(a + .24) * r1], [cx + Math.cos(a + .24) * r2, h / 2 + Math.sin(a + .24) * r2], [cx + Math.cos(a) * r2, h / 2 + Math.sin(a) * r2]], ['#7a6034', '#5c4622', '#3a2b12']); } // 外圈緣盾
+  for (let i = 0; i < 6; i++) { const x = Math.random() * w, y = Math.random() * h, r = rnd(10, 30), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(220,225,215,.35)'); gr.addColorStop(1, 'rgba(220,225,215,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } // 藤壺／鹽漬
+});
+const turtleScaleTex = canvasTex('tScaleSkin', 256, 256, (g, w, h) => {
+  g.fillStyle = '#a8966a'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h + 20; y += 18) for (let x = (y / 18 % 2) * 11; x < w + 20; x += 22) {
+    const sx = x + rnd(-3, 3), sy = y + rnd(-3, 3), rw = rnd(8, 11), rh = rnd(6, 9); g.fillStyle = `rgb(${ri(55, 90)},${ri(45, 70)},${ri(25, 42)})`;
+    g.beginPath(); g.ellipse(sx, sy, rw, rh, rnd(-.4, .4), 0, 7); g.fill(); g.strokeStyle = 'rgba(30,22,10,.6)'; g.lineWidth = 1.5; g.stroke(); }
+}, [2, 2]);
 const hexTex = canvasTex('hex', 256, 256, (g, w, h) => {
   g.fillStyle = '#6b4a26'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3d2a14'; g.lineWidth = 5;
   for (let y = -40; y < h + 40; y += 64) for (let x = -40; x < w + 40; x += 74) {
@@ -424,6 +446,7 @@ const T = {
   glass: { n: '玻璃瓶', k: 'glass' },
   fish: { n: '死魚', k: 'event', t: '發現死魚', d: '不要徒手觸碰。拍照記錄位置和大小，留在原地，回報淨灘領隊。' },
   turtle: { n: '擱淺海龜', k: 'report' },
+  porpoise: { n: '擱淺江豚', k: 'report' },
   deadbird: { n: '鳥的屍體', k: 'report' },
   tuna: { n: '大鮪魚', k: 'tuna' },
   deity: { n: '神像', k: 'shrine', t: '發現神像', d: '神像不要撿走。通常會把祂重新安放在陰涼的地方。' },
@@ -757,22 +780,59 @@ const BUILD = {
     g.userData.fresh = fresh; g.rotation.order = 'YXZ'; g.rotation.set(Math.PI / 2, rnd(0, 6.3), 0); return g;
   },
   turtle() {
-    // 擱淺海龜：背甲（盾片紋）、腹甲、鳥喙狀的頭、四隻鰭肢；活的會纏著漁網、慢慢動
+    // 擱淺綠蠵龜（約 0.9 公尺）：背甲有清楚的盾片（中間 5 片椎盾、兩側各 4 片肋盾、外圈緣盾，放射狀花紋），
+    // 頭和鰭肢是一片片的鱗片，前鰭有爪；活的纏著漁網、會慢慢動
     const g = new THREE.Group(), alive = Math.random() < .6, body = new THREE.Group(); g.add(body);
-    const shell = M(new THREE.SphereGeometry(.42, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), mat('shell', { map: hexTex, color: 0x9a8a62, roughness: .55 })); shell.scale.set(.85, .36, 1); shell.position.y = .07; body.add(shell);
-    body.add(sc(M(new THREE.CylinderGeometry(.36, .34, .07, 24), mat('plastron', { color: 0xd9c89a, roughness: .8 }), 0, .045), .85, 1, 1));
-    const skin = mat(alive ? 'tSkin' : 'tSkinDead', { color: alive ? 0x6f6a4a : 0x5a574a, roughness: .7 });
-    const head = new THREE.Group(); head.position.set(0, .08, -.42); body.add(head);
-    head.add(sc(M(new THREE.SphereGeometry(.085, 14, 10), skin, 0, .01, -.06), .9, .8, 1.25));
-    head.add(M(new THREE.ConeGeometry(.04, .06, 8), col(0x3a3626), 0, -.01, -.17, -Math.PI / 2, 0, 0));
-    [1, -1].forEach(sd => head.add(M(new THREE.SphereGeometry(.013, 8, 6), col(alive ? 0x111111 : 0x777766), sd * .06, .03, -.12)));
-    const flip = (x, z, len, wid, ang) => { const pv = new THREE.Group(); pv.position.set(x, .07, z); body.add(pv); const f = M(new THREE.SphereGeometry(.1, 10, 6), skin, Math.sign(x) * len * .5, 0, 0); f.scale.set(len * 5, .15, wid * 5); pv.add(f); pv.rotation.y = ang; return pv; };
-    const fl = [flip(.3, -.2, .38, .09, .45), flip(-.3, -.2, .38, .09, -.45), flip(.25, .3, .16, .07, -.5), flip(-.25, .3, .16, .07, .5)];
+    const cg = new THREE.SphereGeometry(.44, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), cp = cg.attributes.position, cu = cg.attributes.uv;
+    for (let i = 0; i < cp.count; i++) { cu.setXY(i, cp.getX(i) / .88 + .5, -cp.getZ(i) / .88 + .5); const x = cp.getX(i), z = cp.getZ(i); if (z > .25) cp.setY(i, cp.getY(i) * (1 - (z - .25) * .9)); } // 後端比較扁、尖
+    cg.computeVertexNormals();
+    const shell = new THREE.Mesh(cg, mat(alive ? 'carapace' : 'carapaceDry', { map: carapaceTex, color: alive ? 0xffffff : 0xcfc6b0, roughness: alive ? .4 : .75 })); shell.scale.set(.82, .34, 1); shell.position.y = .07; body.add(shell);
+    body.add(sc(M(new THREE.CylinderGeometry(.36, .34, .06, 30), mat('plastron2', { color: 0xe6d6a6, roughness: .8 }), 0, .05), .82, 1, 1));
+    const skin = mat(alive ? 'tScale' : 'tScaleDry', { map: turtleScaleTex, color: alive ? 0xffffff : 0xbdb6a2, roughness: .65 });
+    const head = new THREE.Group(); head.position.set(0, .085, -.4); body.add(head);
+    head.add(sc(M(new THREE.SphereGeometry(.08, 18, 14), skin, 0, .01, -.07), .9, .78, 1.3));
+    head.add(sc(M(new THREE.CylinderGeometry(.07, .08, .12, 14), skin, 0, 0, .02, Math.PI / 2, 0, 0), 1, 1, .8)); // 脖子
+    head.add(M(new THREE.ConeGeometry(.032, .05, 10), mat('beak', { color: 0x3a3426, roughness: .5 }), 0, -.008, -.17, -Math.PI / 2, 0, 0));
+    [1, -1].forEach(sd => { head.add(M(new THREE.SphereGeometry(.014, 10, 8), mat(alive ? 'tEye' : 'tEyeDull', { color: alive ? 0x0b0b0b : 0x6f6e66, roughness: .15 }), sd * .055, .03, -.11));
+      head.add(sc(M(new THREE.SphereGeometry(.02, 10, 8), skin, sd * .05, .042, -.105), 1, .5, 1)); }); // 眼皮
+    const flip = (x, z, len, wid, ang, front) => { const pv = new THREE.Group(); pv.position.set(x, .07, z); body.add(pv);
+      const sh = new THREE.Shape(), sd = Math.sign(x); sh.moveTo(0, -wid * .5); sh.quadraticCurveTo(len * .45, -wid * .8, len, -wid * .05); sh.quadraticCurveTo(len * .6, wid * .55, 0, wid * .5);
+      const fg = new THREE.ExtrudeGeometry(sh, { depth: .025, bevelEnabled: true, bevelThickness: .01, bevelSize: .01, bevelSegments: 2, curveSegments: 10 });
+      const p = fg.attributes.position, uv = fg.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / len * 2, p.getY(i) / wid * 2);
+      const f = new THREE.Mesh(fg, skin); f.rotation.x = -Math.PI / 2; f.scale.x = sd; f.position.y = -.012; pv.add(f);
+      if (front) pv.add(M(new THREE.ConeGeometry(.008, .025, 6), mat('claw', { color: 0x2a2620 }), sd * len * .32, .01, -wid * .45, Math.PI / 2, 0, 0));
+      pv.rotation.y = ang; return pv; };
+    const fl = [flip(.3, -.18, .42, .16, .4, true), flip(-.3, -.18, .42, .16, -.4, true), flip(.24, .3, .2, .13, -.5), flip(-.24, .3, .2, .13, .5)];
+    body.add(M(new THREE.ConeGeometry(.04, .12, 8), skin, 0, .05, .44, Math.PI / 2, 0, 0)); // 尾巴
     if (alive) {
-      const netM = mat('tNet', { color: 0x2e9e6a, roughness: .8 }); // 纏在前鰭和背甲上的漁網
-      for (let i = 0; i < 6; i++) { const pts = []; const a0 = rnd(0, 6.3); for (let k = 0; k < 6; k++) pts.push(V(Math.cos(a0 + k * .5) * rnd(.2, .45), rnd(.05, .2), Math.sin(a0 + k * .5) * rnd(.2, .45) - .1)); body.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, .006, 4), netM)); }
-      g.userData.anim = (now) => { const t = now / 1000; fl[0].rotation.z = Math.max(0, Math.sin(t * .9)) * .35; fl[1].rotation.z = -Math.max(0, Math.sin(t * .9 + .4)) * .35; head.rotation.y = Math.sin(t * .5) * .25; head.rotation.x = Math.sin(t * .7) * .1; };
-    } else { head.rotation.set(.25, .4, 0); body.rotation.z = .08; }
+      const netM = mat('tNet', { color: 0x1fa293, roughness: .8 });
+      for (let i = 0; i < 9; i++) { const pts = []; const a0 = rnd(0, 6.3); for (let k = 0; k < 7; k++) pts.push(V(Math.cos(a0 + k * .45) * rnd(.2, .5), rnd(.04, .2), Math.sin(a0 + k * .45) * rnd(.2, .5) - .12)); body.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .004, 3), netM)); }
+      g.userData.anim = (now) => { const t = now / 1000; fl[0].rotation.z = Math.max(0, Math.sin(t * .9)) * .35; fl[1].rotation.z = -Math.max(0, Math.sin(t * .9 + .4)) * .35; head.rotation.y = Math.sin(t * .5) * .25; head.rotation.x = Math.sin(t * .7) * .1; body.position.y = Math.max(0, Math.sin(t * .45)) * .008; };
+    } else { head.rotation.set(.3, .45, 0); body.rotation.z = .08; for (let i = 0; i < 4; i++) body.add(sc(M(new THREE.SphereGeometry(.06, 8, 6), mat('sandCrust', { color: 0x9a9182, roughness: 1 }), rnd(-.25, .25), .07, rnd(-.3, .3)), 1.4, .15, 1)); }
+    g.userData.alive = alive; g.rotation.y = rnd(0, 6.3); return g;
+  },
+  porpoise() {
+    // 擱淺江豚（露脊鼠海豚，約 1.5 公尺）：灰色、圓圓的頭沒有尖嘴、背上沒有背鰭只有一條小疣粒脊、像在微笑的嘴
+    const g = new THREE.Group(), alive = Math.random() < .4, body = new THREE.Group(); g.add(body);
+    const prof = [[0, 0], [.035, .04], [.05, .2], [.075, .38], [.12, .56], [.17, .76], [.2, .95], [.205, 1.12], [.19, 1.28], [.155, 1.4], [.1, 1.47], [.04, 1.51], [0, 1.52]];
+    const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 36); geo.rotateZ(-Math.PI / 2); geo.translate(-.76, 0, 0); // 頭朝 +x
+    const p = geo.attributes.position, cols = [], cTop = new THREE.Color(alive ? 0x353c42 : 0x5d605e), cBot = new THREE.Color(alive ? 0x7d858b : 0xa39d92), cPeel = new THREE.Color(0xd8cfc0);
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i), r = Math.hypot(y, p.getZ(i)) || 1, k = THREE.MathUtils.clamp((y / r + .3) / 1.1, 0, 1), c = cBot.clone().lerp(cTop, k);
+      if (!alive && noise3(x * 5, y * 8, p.getZ(i) * 8) > .88) c.lerp(cPeel, .35); cols.push(c.r, c.g, c.b); } // 死的曬到脫皮
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.scale(1, .92, .95);
+    body.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: alive ? .32 : .7, metalness: 0, envMapIntensity: .35 })));
+    const skinM = mat(alive ? 'pSkin' : 'pSkinDry', { color: alive ? 0x353c42 : 0x5d605e, roughness: alive ? .32 : .7, envMapIntensity: .35 });
+    for (let i = 0; i < 14; i++) body.add(M(new THREE.SphereGeometry(.009, 6, 5), skinM, -.15 + i * .028, .19 - Math.abs(i - 7) * .002, 0)); // 背上的疣粒脊
+    const fluke = new THREE.Shape(); fluke.moveTo(0, 0); fluke.quadraticCurveTo(-.08, .16, -.17, .24); fluke.quadraticCurveTo(-.1, .08, -.07, 0); fluke.quadraticCurveTo(-.1, -.08, -.17, -.24); fluke.quadraticCurveTo(-.08, -.16, 0, 0);
+    const tail = new THREE.Group(); tail.position.set(-.74, 0, 0); body.add(tail);
+    tail.add(M(new THREE.ExtrudeGeometry(fluke, { depth: .012, bevelEnabled: true, bevelThickness: .006, bevelSize: .006, bevelSegments: 2 }), skinM, 0, .006, 0, Math.PI / 2, 0, 0));
+    [1, -1].forEach(sd => { const pec = new THREE.Shape(); pec.moveTo(0, 0); pec.quadraticCurveTo(-.08, .03, -.2, .02); pec.quadraticCurveTo(-.1, -.03, 0, -.04);
+      body.add(M(new THREE.ExtrudeGeometry(pec, { depth: .01, bevelEnabled: true, bevelThickness: .005, bevelSize: .005, bevelSegments: 2 }), skinM, .42, -.1, sd * .15, Math.PI / 2 * sd * -.1 + Math.PI / 2, 0, sd * .35));
+      body.add(M(new THREE.SphereGeometry(.011, 10, 8), mat(alive ? 'pEye' : 'pEyeShut', { color: alive ? 0x111111 : 0x4a4c4d, roughness: .2 }), .56, .02, sd * .145));
+      body.add(M(new THREE.TorusGeometry(.12, .0035, 4, 16, .7), mat('pMouth', { color: 0x2a2d30 }), .64, -.075, sd * .02, 0, sd > 0 ? 0 : Math.PI, -.15)); }); // 微笑的嘴
+    body.add(sc(M(new THREE.SphereGeometry(.012, 8, 6), mat('pBlow', { color: 0x202326 }), .5, .175, 0), 1.6, .4, .6)); // 噴氣孔
+    if (alive) g.userData.anim = (now) => { const t = now / 1000; tail.rotation.z = Math.sin(t * 1.1) * .18 * Math.max(0, Math.sin(t * .3)); body.rotation.z = Math.sin(t * .25) * .02; };
+    else body.rotation.x = Math.PI / 2 * .92; // 死的側躺
     g.userData.alive = alive; g.rotation.y = rnd(0, 6.3); return g;
   },
   deadbird() {
@@ -1040,7 +1100,7 @@ for (let i = 0; i < 4; i++) spawn('net', rnd(-30, 30), rnd(-6, 10));
 for (let i = 0; i < 12; i++) spawn('seaglass', rnd(-36, 36), rnd(-10, 4));
 for (let i = 0; i < 3; i++) spawn('mahjong', rnd(-30, 30), rnd(-6, 14));
 for (let i = 0; i < 2; i++) spawn('duck', rnd(-30, 30), rnd(-6, 14));
-spawn('fish', rnd(-20, 20), rnd(-9, -5)); spawn('turtle', rnd(-25, 25), rnd(-9, -4)); spawn('tuna', rnd(-28, 28), rnd(-9, -5)); spawn('deadbird', rnd(-28, 28), rnd(-6, 10)); for (let i = 0; i < 3; i++) spawn('deity', rnd(-28, 28), rnd(-5, 12)); spawn('robot', rnd(-28, 28), rnd(-5, 12));
+spawn('fish', rnd(-20, 20), rnd(-9, -5)); spawn('turtle', rnd(-25, 25), rnd(-9, -4)); spawn('porpoise', rnd(-28, 28), rnd(-9.5, -6)); spawn('tuna', rnd(-28, 28), rnd(-9, -5)); spawn('deadbird', rnd(-28, 28), rnd(-6, 10)); for (let i = 0; i < 3; i++) spawn('deity', rnd(-28, 28), rnd(-5, 12)); spawn('robot', rnd(-28, 28), rnd(-5, 12));
 { const rare = ['frisbee', 'dragon', 'sparrow', 'gull']; for (let i = 0; i < 3; i++) spawn(rare.splice(ri(0, rare.length), 1)[0], rnd(-28, 28), rnd(-6, 18)); }
 
 // ================== 集合點：Stanley、牌子、垃圾山、樹 ==================
@@ -1331,26 +1391,45 @@ async function walkKneel(target, dist, pitchTo) {
 function localOf(world) { updateCam(); camera.updateMatrixWorld(true); return camera.worldToLocal(world.clone()); }
 async function standUp() { const h0 = S.camH, p0 = S.pitch; await tween(.3, k => { S.camH = h0 + (STAND_H - h0) * k; S.pitch = p0 + (STAND_PITCH - p0) * k; }); S.kneel = false; S.anim = false; }
 
+// 撿垃圾的手：張開 → 從上方畫弧線伸過去 → 捏住 → 連同垃圾一起拿到眼前（垃圾黏在手上）
+const easeOut = k => 1 - Math.pow(1 - k, 3), easeIO = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const bez = (a, c, b, t) => a.clone().multiplyScalar((1 - t) * (1 - t)).add(c.clone().multiplyScalar(2 * (1 - t) * t)).add(b.clone().multiplyScalar(t * t));
+// 左手撐開的垃圾袋口（裝袋時出現）
+const bagMouth = new THREE.Group(); bagMouth.visible = false; camera.add(bagMouth); bagMouth.position.set(-.17, -.21, -.5); bagMouth.rotation.x = .45;
+bagMouth.add(M(new THREE.CylinderGeometry(.11, .075, .16, 20, 1, true), tieMat, 0, -.08, 0));
+bagMouth.add(M(new THREE.CircleGeometry(.105, 20), mat('bagInside', { color: 0x3a4044, roughness: .8 }), 0, -.02, 0, -Math.PI / 2, 0, 0));
+bagMouth.add(M(new THREE.TorusGeometry(.11, .006, 6, 24), tieMat, 0, 0, 0, Math.PI / 2, 0, 0));
 async function grab(it) {
   const ip = it.g.position.clone();
   await walkKneel(ip, .6, 52);
-  handR.visible = true; handR.userData.curl(.1); const r0 = V(.3, -.55, -.25), tgt = localOf(ip.clone().add(V(0, .06, 0)));
-  handR.position.copy(r0); handR.rotation.set(.3, 0, 0);
-  await tween(.28, k => handR.position.lerpVectors(r0, tgt, k));
-  removeItem(it); camera.attach(it.g);
-  handR.userData.curl(.75); const i0 = it.g.position.clone(), h0 = handR.position.clone(), p0 = S.pitch, sc0 = it.g.scale.clone(); it.sc0 = sc0;
-  const iHold = V(-.1, -.05, -.42);
-  await tween(.35, k => { handR.position.lerpVectors(h0, V(-.08, -.1, -.34), k); it.g.position.lerpVectors(i0, iHold, k); it.g.scale.copy(sc0).multiplyScalar(1 + .6 * k); S.pitch = p0 + (18 - p0) * k; });
-  it.g.rotation.y += .5; S.anim = false;
+  handR.visible = true; handR.userData.curl(.05);
+  const r0 = V(.32, -.62, -.18), tgt = localOf(ip.clone().add(V(0, .07, 0))), ctrl = r0.clone().lerp(tgt, .5).add(V(0, .16, 0));
+  handR.position.copy(r0);
+  await tween(.42, k => { handR.position.copy(bez(r0, ctrl, tgt, easeOut(k))); handR.userData.curl(.05 + Math.max(0, k - .7) * .5); });
+  await tween(.14, k => handR.userData.curl(.2 + .6 * k)); // 捏住
+  removeItem(it); handR.attach(it.g);
+  const sc0 = it.g.scale.clone(); it.sc0 = sc0; const h0 = handR.position.clone(), p0 = S.pitch, hold = V(-.02, -.15, -.36);
+  await tween(.48, k => { const e = easeIO(k); handR.position.lerpVectors(h0, hold, e).add(V(0, Math.sin(k * Math.PI) * .07, 0)); it.g.scale.copy(sc0).multiplyScalar(1 + .55 * e); S.pitch = p0 + (18 - p0) * e; });
+  S.anim = false;
 }
+// 裝袋：左手撐開袋口，右手把垃圾移到袋口上方鬆手，垃圾掉進袋子
 async function stow(it) {
-  S.anim = true; const i0 = it.g.position.clone(), h0 = handR.position.clone(), out = V(.35, -.8, -.3);
-  await tween(.3, k => { it.g.position.lerpVectors(i0, out, k); handR.position.lerpVectors(h0, out, k); });
-  camera.remove(it.g); handR.visible = false; await standUp();
+  S.anim = true; bagMouth.visible = true; handL.visible = true; handL.userData.curl(.75);
+  const bm = bagMouth.position, lHold = bm.clone().add(V(-.11, .02, .02)), l0 = V(-.4, -.7, -.2), h0 = handR.position.clone(), over = bm.clone().add(V(.02, .17, .02));
+  bagMouth.position.y = bm.y - .3;
+  await tween(.3, k => { const e = easeOut(k); bagMouth.position.y = -.55 + (-.21 + .55) * e; handL.position.lerpVectors(l0, lHold.clone().setY(lHold.y - .3 * (1 - e)), e); handR.position.copy(bez(h0, h0.clone().lerp(over, .5).add(V(0, .06, 0)), over, e)); });
+  handR.userData.curl(.15); camera.attach(it.g); // 鬆手
+  const i0 = it.g.position.clone(), s0 = it.g.scale.clone();
+  await tween(.22, k => { it.g.position.lerpVectors(i0, bm.clone().add(V(0, -.06, 0)), k * k); it.g.scale.copy(s0).multiplyScalar(1 - .6 * k); });
+  camera.remove(it.g);
+  const hr = handR.position.clone(), hl = handL.position.clone();
+  await tween(.22, k => { handR.position.lerpVectors(hr, V(.35, -.8, -.25), k); handL.position.lerpVectors(hl, l0, k); bagMouth.position.y = -.21 - .35 * k; });
+  bagMouth.position.y = -.21; bagMouth.visible = false; handR.visible = handL.visible = false; await standUp();
 }
 async function putBack(it) {
-  S.anim = true; world.attach(it.g); const a = it.g.position.clone();
-  await tween(.3, k => it.g.position.lerpVectors(a, it.home, k)); it.g.quaternion.copy(it.homeRot); if (it.sc0) it.g.scale.copy(it.sc0);
+  S.anim = true; world.attach(it.g); const a = it.g.position.clone(), h0 = handR.position.clone(), down = localOf(it.home.clone().add(V(0, .07, 0)));
+  await tween(.35, k => { const e = easeIO(k); it.g.position.lerpVectors(a, it.home, e); handR.position.lerpVectors(h0, down, e); }); it.g.quaternion.copy(it.homeRot); if (it.sc0) it.g.scale.copy(it.sc0);
+  handR.userData.curl(.1); await tween(.15, () => {});
   items.push(it); pickables.push(it.g); handR.visible = false; await standUp();
 }
 function removeItem(it) { const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); const j = pickables.indexOf(it.g); if (j >= 0) pickables.splice(j, 1); }
@@ -1432,7 +1511,10 @@ function flagAt(it) { // 通報過的地方插一支橘色小旗子
 }
 function reportFind(it) {
   const k = it.k, alive = it.g.userData.alive;
-  const info = k === 'deadbird'
+  const info = k === 'porpoise'
+    ? (alive ? ['江豚擱淺了！牠還活著', '江豚是保育類的小型鯨豚，用肺呼吸。不要自己把牠推回海裡（虛弱的鯨豚推回去可能會溺死）。\n馬上打海巡署 118 報案專線，等救援團隊時記得「三要四不」：\n要扶正（讓噴氣孔朝上）、要保濕（用濕毛巾蓋著、淋海水，避開噴氣孔）、要記錄（呼吸次數、位置）；\n不靠近頭尾、不要日曬、不要拉扯、不要喧嘩。', '打 118 通報＋幫牠保濕', '已打 118，救援團隊在路上，先幫牠保濕遮陽']
+      : ['發現江豚屍體', '江豚是保育類動物，屍體也不可以帶走或移動，研究人員會帶回去了解死因。\n拍照、記下位置和大概長度，打海巡署 118 報案專線通報。', '拍照記錄、打 118 通報', '已打 118 通報'])
+    : k === 'deadbird'
     ? ['發現鳥的屍體', '鳥的屍體可能帶有禽流感等病原，不要徒手碰，也不要裝進垃圾袋。\n拍照、記下位置，通報所在縣市的動物防疫機關。\n不小心碰到的話，要馬上用肥皂洗手。', '拍照記錄、通報動物防疫機關', '已拍照記錄並通報，等防疫人員來處理']
     : alive
       ? ['海龜擱淺了！牠還活著', '牠身上纏著漁網。\n不要自己把牠推回海裡，也不要拉扯漁網或魚線。\n保持距離、不要圍觀驚嚇牠，馬上打海巡署 118 報案專線，等專業人員來處理。', '打 118 通報', '已打 118 通報，海巡人員會來救援']
