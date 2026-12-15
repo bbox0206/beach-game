@@ -1,0 +1,5 @@
+3D 素材來源（全部 CC0 1.0 公眾領域，可商用、可再散布）
+- models/people/：Quaternius「Universal Base Characters」（Standard 免費版）＋髮型，https://quaternius.com
+  身體貼圖縮成 1024 JPG、拿掉法線／粗糙度貼圖；衣服是遊戲裡用著色器畫上去的
+- models/dolphin.json：Quaternius「Animated Fish Pack」的 Dolphin.obj，用 Loop 細分兩次讓表面平滑，https://opengameart.org/content/animated-fish
+- 其他 models/*.gltf.json：Poly Haven（CC0），見 /Volumes/1TB/淨灘遊戲素材/models/polyhaven_來源.txt
