@@ -147,7 +147,7 @@ const ri = (a, b) => Math.floor(rnd(a, b));
 const pick = arr => arr[ri(0, arr.length)];
 const sc = (o, x, y, z) => { o.scale.set(x, y, z); return o; };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const STAND_H = 1.6, KNEEL_H = .75, STAND_PITCH = 55, WALK = 3, TURN = 95, PICK_RANGE = 3.5, GATHER_R = 5, MAX_DRAG = 6;
+const STAND_H = 1.6, KNEEL_H = .75, STAND_PITCH = 55, WALK = 1.6, TURN = 75, PICK_RANGE = 3.5, GATHER_R = 5, MAX_DRAG = 6;
 
 // 顏色管理：程式裡寫的十六進位顏色都當 sRGB，轉成線性再計算光線
 { const sh = THREE.Color.prototype.setHex; THREE.Color.prototype.setHex = function (h) { sh.call(this, h); return this.convertSRGBToLinear(); }; }
@@ -1510,7 +1510,7 @@ function loop(now) {
     if (keys.KeyW || keys.ArrowUp) fy = 1; if (keys.KeyS || keys.ArrowDown) fy = -1; if (keys.KeyA || keys.ArrowLeft) tx = -1; if (keys.KeyD || keys.ArrowRight) tx = 1;
     if (busy() || !S.playing || S.kneel) fy = tx = 0;
     const maxS = WALK * (1 - .07 * S.dragged.length);
-    S.speed += (fy * maxS - S.speed) * (1 - Math.exp(-8 * dt)); S.turn += (tx * TURN - S.turn) * (1 - Math.exp(-10 * dt));
+    S.speed += (fy * Math.abs(fy) * maxS - S.speed) * (1 - Math.exp(-4 * dt)); S.turn += (tx * Math.abs(tx) * TURN - S.turn) * (1 - Math.exp(-8 * dt)); // 輕推走得慢、起步停下比較柔和
     if (!S.anim) {
       S.yaw -= S.turn * D2R * dt;
       S.pos.x -= Math.sin(S.yaw) * S.speed * dt; S.pos.z -= Math.cos(S.yaw) * S.speed * dt;
